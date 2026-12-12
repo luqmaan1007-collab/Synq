@@ -37,7 +37,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     private var discovery: NsdManager.DiscoveryListener? = null
     private val sequence = java.util.concurrent.atomic.AtomicLong(1)
 
-    init { require(peerId.isNotBlank() && peerId.toByteArray().size <= 64) }
+    init { require(peerId.isNotBlank() && peerId.toByteArray().size <= 40) { "SOCM discovery IDs must be at most 40 UTF-8 bytes" } }
 
     public fun start() {
         if (!running.compareAndSet(false, true)) return
@@ -89,12 +89,12 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
 
     private fun attach(remote: String?, socket: Socket) {
         if (!running.get()) { socket.close(); return }
-        val key = remote ?: "incoming-" + UUID.randomUUID()
-        val previous = peers.putIfAbsent(key, socket)
-        if (previous != null) { socket.close(); return }
-        val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
-        writers[key] = output
-        executor.execute { readLoop(socket, key) }
+        if (remote != null) {
+            val previous = peers.putIfAbsent(remote, socket)
+            if (previous != null) { socket.close(); return }
+            writers[remote] = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+        }
+        executor.execute { readLoop(socket, remote) }
     }
 
     private fun readLoop(socket: Socket, knownPeer: String?) {
