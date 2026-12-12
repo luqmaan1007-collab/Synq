@@ -50,8 +50,6 @@ public class SOCMCellularTransport(context: Context, private val policy: SOCMMob
                         socket.tcpNoDelay = true
                         activeSocket = socket
                         callback.onConnected(socket)
-                        runCatching { connectivity.unregisterNetworkCallback(this) }
-                        networkCallback = null
                     } catch (t: Throwable) {
                         runCatching { connectivity.unregisterNetworkCallback(this) }
                         networkCallback = null
@@ -60,6 +58,7 @@ public class SOCMCellularTransport(context: Context, private val policy: SOCMMob
                 }
             }
             override fun onUnavailable() {
+                runCatching { connectivity.unregisterNetworkCallback(this) }
                 networkCallback = null
                 callback.onError(IllegalStateException("No cellular internet route is available"))
             }
