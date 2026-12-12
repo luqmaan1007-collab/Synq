@@ -14,6 +14,7 @@ on:
     paths:
       - "packages/synq-android/**"
       - "packages/synq-ios/**"
+      - "integrations/minecraft-paper/**"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - ".github/workflows/native-builds.yml"
