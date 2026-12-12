@@ -3,7 +3,7 @@ export type Region = 'europe' | 'asia' | 'africa' | 'north-america' | 'oceania';
 export const REGION_POLICY = Object.freeze({ launch: ['europe','asia','africa','north-america'] as Region[], planned: ['oceania'] as Region[] });
 export const SOCM_OFFLINE_MAX_DISTANCE_METERS = 15_000;
 export const REGION_COUNTRIES: Readonly<Record<Region, readonly string[]>> = Object.freeze({
-  africa: Object.freeze('DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG UG ZM ZW'.split(' ')),
+  africa: Object.freeze('DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TN TG UG ZM ZW'.split(' ')),
   asia: Object.freeze('AF AM AZ BH BD BT BN KH CN CY GE IN ID IR IQ IL JP JO KZ KW KG LA LB MY MV MN MM NP KP OM PK PS PH QA SA SG KR LK SY TW TJ TH TL TM AE UZ VN YE RU'.split(' ')),
   europe: Object.freeze('AL AD AT BY BE BA BG HR CY CZ DK EE FI GE DE GR HU IS IE IT KZ LV LI LT LU MT MD MC ME NL MK NO PL PT RO SM RS SK SI ES SE CH TR UA GB VA XK AM AZ'.split(' ')),
   'north-america': Object.freeze('AG BS BB BZ CA CR CU DM DO SV GD GT HT HN JM MX NI PA KN LC VC TT US'.split(' ')),

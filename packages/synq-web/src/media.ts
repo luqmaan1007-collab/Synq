@@ -224,22 +224,12 @@ export class SynqWebH264 {
 }
 
 
-/** Transport-neutral media channel supplied by the host application's peer adapter. */
-export type SynqWebMediaVoiceFrame = {
-  from: string; to: string; callId: string; sequence: number; payload: Uint8Array;
-};
-export interface SynqWebMediaVoiceChannel {
-  onFrame?: (frame: SynqWebMediaVoiceFrame) => void;
-  sendFrame(to: string, callId: string, encryptedPayload: Uint8Array, metadata?: { stream: number; frameId: number }): Promise<void>;
-  retransmitMediaFrame(stream: number, frameId: number): Promise<boolean>;
-}
-
-/** Complete browser A/V media session over a host-provided peer channel. */
+/** Complete browser A/V session over the shared ONX/ODC voice channel. */
 export class SynqWebRealtimeMedia {
   readonly audio: SynqWebOpus;
   readonly video: SynqWebH264;
-  private prior?: (frame: SynqWebMediaVoiceFrame) => void;
-  constructor(private voice: SynqWebMediaVoiceChannel,
+  private prior?: (frame: { from: string; to: string; callId: string; sequence: number; payload: Uint8Array }) => void;
+  constructor(private voice: import('./onx.js').SynqWebODCVoice,
               localVideo: HTMLVideoElement, remoteVideo: HTMLCanvasElement,
               encrypt: MediaEncrypt, decrypt: MediaDecrypt, send: MediaSend,
               private peerId: string, private callId: string, onError: (e: Error) => void = () => {}, onFeedback: (stream:'audio'|'video',firstMissing:number,count:number,action:'nack'|'pli') => void = () => {}) {
