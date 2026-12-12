@@ -1,0 +1,22 @@
+{
+  "name": "@luqmaan772/synq-web",
+  "version": "4.11.0",
+  "description": "Synq browser SDK with ONX messaging and adaptive media QoS",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "dependencies": {
+    "@luqmaan772/synq-core": "4.11.0"
+  }
+}

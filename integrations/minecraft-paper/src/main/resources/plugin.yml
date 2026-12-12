@@ -1,0 +1,11 @@
+name: SynqBridge
+version: 4.2.0
+main: dev.synq.minecraft.SynqBridgePlugin
+api-version: '1.21'
+commands:
+  synq:
+    description: Synq server bridge status and messaging
+    usage: /synq <status|send>
+permissions:
+  synq.admin:
+    default: op

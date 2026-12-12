@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "packages/synq-web/dist",
+    "rootDir": "packages/synq-web/src",
+    "strict": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM"],
+    "declaration": true,
+    "baseUrl": ".",
+    "paths": {
+      "@luqmaan772/synq-core": [
+        "packages/synq-core/dist/index.d.ts"
+      ]
+    }
+  },
+  "include": ["packages/synq-web/src/**/*.ts"]
+}
