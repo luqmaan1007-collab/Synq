@@ -2,7 +2,9 @@
 
 Synq is a cross-platform communications SDK and self-hostable ONX relay prototype. The repository contains a TypeScript core and browser SDK, a Swift Package for iOS, and an Android Gradle library.
 
-> **Implementation status:** the web SDK exposes ONX messaging and browser media classes. The iOS package contains native messaging, codec and call-session source. The Android package currently provides its Gradle library shell, version/configuration entry point and manifest; its full native ONX, audio/video and call-session implementation is not yet complete. A successful build only proves compilation, not production readiness or end-to-end interoperability.
+> **Implementation status:** the web SDK exposes ONX messaging and browser media classes. The iOS package contains native messaging, codec and call-session source. The Android package includes its Gradle library, configuration API and native camera-capture source, but its full native ONX, audio/Opus pipeline and call-session implementation is not yet complete. A successful build only proves compilation, not production readiness or end-to-end interoperability.
+>
+> **Latest CI verification:** the iOS Release build passed. The Android Release build failed during Kotlin compilation in `SynqCameraCapture.kt`; a fix for the camera-manager scope and FPS-range typing has been committed to the current build branch. Android is **pending re-verification** and must not be considered passed until the next CI run succeeds.
 
 ## Supported regions
 
@@ -146,7 +148,7 @@ val config = SynqAndroidConfig(
 )
 ```
 
-The current Android release exposes version/configuration only. It does **not yet** expose the complete Android ONX client, Opus/H.264 pipeline, call session, or media transport. The configuration object does not itself connect to the relay. Do not treat this as a complete calling or messaging implementation.
+The Android package includes the version/configuration API and a Camera2-based front-camera capture adapter that converts camera frames to I420. It does **not yet** provide the complete Android ONX client, audio/Opus pipeline, end-to-end H.264 encode/decode pipeline, call session, or media transport. The configuration object does not itself connect to the relay. Do not treat this as a complete calling or messaging implementation.
 
 The library manifest declares Internet, microphone and camera permissions. Android apps must still request runtime microphone/camera permission from the user before capture.
 
