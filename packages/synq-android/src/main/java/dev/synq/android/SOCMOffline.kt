@@ -203,7 +203,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     public fun connectCellularPeer(host: String, port: Int, remotePeerId: String, policy: SOCMMobileDataPolicy, onConnected: (() -> Unit)? = null, onFailure: ((Throwable) -> Unit)? = null) {
         require(running.get()) { "Start SOCM before connecting a peer" }
         require(remotePeerId.isNotBlank() && host.isNotBlank() && port in 1..65535)
-        if (remotePeerId in peers) { onConnected?.invoke(); return }
+        if (peers.containsKey(remotePeerId)) { onConnected?.invoke(); return }
         val path = SOCMCellularTransport(app, policy)
         val previous = cellularPaths.putIfAbsent(remotePeerId, path)
         if (previous != null) { onFailure?.invoke(IllegalStateException("A cellular connection attempt already exists for this peer")); return }
