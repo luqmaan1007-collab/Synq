@@ -2,7 +2,7 @@ name: Native library builds
 
 on:
   push:
-    branches: [main, "build/**"]
+    branches: [main, "build/**", "feat/**"]
     paths:
       - "packages/synq-android/**"
       - "packages/synq-ios/**"
@@ -112,9 +112,19 @@ jobs:
             -framework "$DEVICE_FRAMEWORK" \
             -framework "$SIMULATOR_FRAMEWORK" \
             -output "$RUNNER_TEMP/Synq.xcframework"
-      - name: Upload iOS XCFramework
+          test -f "$RUNNER_TEMP/Synq.xcframework/Info.plist"
+          plutil -lint "$RUNNER_TEMP/Synq.xcframework/Info.plist"
+          test -d "$RUNNER_TEMP/Synq.xcframework/ios-arm64/Synq.framework"
+          find "$RUNNER_TEMP/Synq.xcframework" -maxdepth 3 -type d -name Synq.framework -print
+      - name: Package XCFramework with its outer folder
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$RUNNER_TEMP/Synq.xcframework" \
+            "$RUNNER_TEMP/Synq.xcframework.zip"
+          test -s "$RUNNER_TEMP/Synq.xcframework.zip"
+      - name: Upload iOS XCFramework ZIP
         uses: actions/upload-artifact@v4
         with:
           name: synq-ios-xcframework
-          path: ${{ runner.temp }}/Synq.xcframework
+          path: ${{ runner.temp }}/Synq.xcframework.zip
           if-no-files-found: error
