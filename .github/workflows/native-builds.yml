@@ -34,9 +34,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - uses: android-actions/setup-android@v3
       - name: Install Android SDK components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - name: Build Android release library
         run: gradle --no-daemon :synq-android:assembleRelease
       - name: Upload Android AAR
@@ -56,7 +61,7 @@ jobs:
         run: xcodebuild -resolvePackageDependencies -scheme Synq
       - name: Build for iOS device
         working-directory: packages/synq-ios
-        run: xcodebuild -scheme Synq -destination "generic/platform=iOS" -derivedDataPath "$RUNNER_TEMP/SynqDerivedData" BUILD_LIBRARY_FOR_DISTRIBUTION=YES build
+        run: xcodebuild -scheme Synq -configuration Release -destination "generic/platform=iOS" -derivedDataPath "$RUNNER_TEMP/SynqDerivedData" BUILD_LIBRARY_FOR_DISTRIBUTION=YES build
       - name: Upload iOS build products
         uses: actions/upload-artifact@v4
         with:
