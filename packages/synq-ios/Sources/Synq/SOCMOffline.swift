@@ -23,6 +23,7 @@ public final class SOCMOfflineTransport {
     public static let file: UInt8 = 7
     public static let image: UInt8 = 8
     public static let proximity: UInt8 = 9
+    public static let voidmesh: UInt8 = 10
     public var onFrame: ((Frame) -> Void)?
     public var onPeerFound: ((String) -> Void)?
     public var onListeningPort: ((UInt16) -> Void)?
@@ -123,7 +124,7 @@ public final class SOCMOfflineTransport {
     }
 
     public func send(type: UInt8, to: String, callID: UUID, payload: Data = Data()) throws {
-        guard (Self.invite...Self.proximity).contains(type), payload.count <= maxPayload else { throw SOCMError.invalidFrame }
+        guard (Self.invite...Self.voidmesh).contains(type), payload.count <= maxPayload else { throw SOCMError.invalidFrame }
         approvalLock.lock()
         let isApproved = approvedPeers.contains(to)
         approvalLock.unlock()

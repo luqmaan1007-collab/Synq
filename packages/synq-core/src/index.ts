@@ -50,3 +50,6 @@ export * from './handshake.js';
 export * from './pulse.js';
 export * from './proximity.js';
 export * from './voidmesh.js';
+
+export * from './textmesh.js';
+export * from './videomesh.js';

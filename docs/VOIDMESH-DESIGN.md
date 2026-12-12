@@ -1,57 +1,27 @@
-# Synq VoidMesh — Direct Peer Protocol
+# VoidMesh, TextMesh and VideoMesh
 
-**Status: first TypeScript protocol slice implemented; full cross-platform transport is not complete.**
+## Implemented protocol surface
 
-VoidMesh is Synq's serverless-first direct peer transport. It is designed to operate without a Synq-hosted URL, HTTPS endpoint, VPS, relay, or always-on Synq server. The first implementation adds a bounded binary frame codec and an encrypted direct-link messaging session in `packages/synq-core/src/voidmesh.ts`.
+- VoidMesh v1: strict binary framing, sender/recipient checks, 2 MiB payload cap, authenticated-encryption contract, direct-link session, bounded pending messages, acknowledgements, explicit retry, media retransmission cache and call/media frame types.
+- TextMesh: text send API over VoidMesh with delivery acknowledgement and explicit retry of unacknowledged messages.
+- VideoMesh: call offer/answer/hangup state and binary media frame routing over VoidMesh. Platform codecs are supplied by a platform engine.
+- Browser: WebSocket byte-link adapter and AES-GCM WebCrypto adapter. The browser adapter requires a reachable peer WebSocket endpoint; no server or endpoint is bundled.
+- Android/iOS: VoidMeshSOCMAdapter carries VMSH frames over the existing SOCM direct TCP connection, fragmenting them into bounded SOCM records. It uses SOCM local discovery and peer approval.
 
-## Implemented in this branch
+## Codec implementations
 
-- VMSH v1 binary framing with version, frame type, sequence number, sender/recipient IDs and bounded 2 MiB payload.
-- Strict frame validation, UTF-8 validation and a 2 MiB maximum payload.
-- `VoidMeshDirectLink` adapter contract for an already-established direct connection.
-- `VoidMeshCipher` contract requiring the host app to supply authenticated encryption.
-- `VoidMeshSession.sendText()` and `receive()` with peer-ID validation.
-- Bounded in-memory send queue; no polling loop, URL fetch, HTTP endpoint, relay, or background worker is created by this module.
-- Exported from Synq Core.
+The Web SDK contains WebCodecs Opus/H.264 capture, encode, decode, jitter buffering and bitrate adaptation. Android/iOS contain native Opus/H.264 media pipelines. They can be attached through VideoMeshEngine or the native call transport interface.
 
-## Not yet implemented
+## Network boundaries
 
-- Android and iOS VoidMesh adapters and their shared conformance tests.
-- Browser transport. Standard browsers cannot open arbitrary TCP or UDP sockets. With the no-WebRTC and no-hosted-signaling constraints, a browser cannot promise direct internet connectivity to native peers. Web support must be limited to a transport the browser can genuinely access, or report unsupported/unreachable.
-- Peer discovery beyond local discovery and previously exchanged peer addresses.
-- Authenticated identity/contact-card exchange and a reviewed key-agreement protocol.
-- Reliable delivery, replay protection, acknowledgements and call/media integration.
-- Complete removal of the legacy ONX code paths elsewhere in this branch.
+A direct peer connection works only when the remote endpoint is reachable and the network permits it. The Android/iOS SOCM adapter currently uses SOCM same-LAN discovery and proximity approval. A browser cannot listen on arbitrary TCP/UDP ports; its WebSocket adapter requires a remote endpoint that speaks the matching binary protocol. This does not bypass NAT, carrier-grade NAT, firewalls, browser mixed-content restrictions or mobile background limits.
 
-## Network and offline guarantees
+There is no universal offline calling to a peer on an unrelated network. Offline means both peers have a working local network path (for example, the same Wi-Fi/hotspot). No relay, hosted mailbox, STUN, TURN or WebRTC is introduced.
 
-Direct connections work only when a peer address is known and the network permits the connection. NAT, carrier-grade NAT, firewalls, sleep policies and mobile OS background restrictions can prevent reachability. VoidMesh does not bypass those restrictions.
+## Security
 
-No online recipient or forwarding peer means no delivery until a path becomes available. This implementation does not persist offline messages. It does not claim universal internet calling, zero CPU/RAM use, or production readiness.
+VoidMesh delegates authenticated encryption to a host-provided VoidMeshCipher. The Web SDK provides AES-256-GCM using an already-authenticated CryptoKey. Key agreement, contact identity verification and key rotation must be completed by the host application; discovery alone is not authentication. SOCM peer approval is a transport policy, not cryptographic identity proof.
 
-## API example
+## Release status
 
-```ts
-import { VoidMeshSession, type VoidMeshDirectLink, type VoidMeshCipher } from '@luqmaan772/synq-core';
-
-const link: VoidMeshDirectLink = platformDirectLink; // already connected to the peer
-const cipher: VoidMeshCipher = applicationSessionCipher; // authenticated encryption
-const session = new VoidMeshSession({
-  localPeerId: 'device-a',
-  link,
-  cipher,
-  onMessage: (text, id) => renderMessage(text, id)
-});
-
-await session.sendText('Hello directly over VoidMesh');
-```
-
-The link adapter must frame incoming bytes and call `session.receive(bytes)`. Never send plaintext private messages through an unauthenticated link.
-
-## Next implementation stages
-
-1. Port the frame codec and tests to Kotlin and Swift.
-2. Connect those codecs to native direct TCP transports with authenticated peer sessions.
-3. Replace legacy ONX message, attachment, signaling and voice dependencies with VoidMesh-native direct protocols.
-4. Implement a truthful browser capability adapter without WebRTC or hosted endpoints.
-5. Add cross-platform interoperability tests, resource benchmarks and an independent security review.
+The TypeScript protocol modules and browser transport API are covered by protocol tests. The native SOCM byte adapters are platform implementations. End-to-end Android↔iOS↔Web interoperability, call negotiation UI, real-device codec testing, background call delivery, replay-window conformance and an independent security review are still required before describing the product as production-ready.
