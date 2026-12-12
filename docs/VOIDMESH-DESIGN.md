@@ -6,8 +6,8 @@ VoidMesh is Synq's serverless-first direct peer transport. It is designed to ope
 
 ## Implemented in this branch
 
-- VMSH v1 binary framing with version, frame type, sequence number, sender/recipient IDs and bounded payload.
-- Strict frame validation, UTF-8 validation and a 60 KiB maximum payload.
+- VMSH v1 binary framing with version, frame type, sequence number, sender/recipient IDs and bounded 2 MiB payload.
+- Strict frame validation, UTF-8 validation and a 2 MiB maximum payload.
 - `VoidMeshDirectLink` adapter contract for an already-established direct connection.
 - `VoidMeshCipher` contract requiring the host app to supply authenticated encryption.
 - `VoidMeshSession.sendText()` and `receive()` with peer-ID validation.
