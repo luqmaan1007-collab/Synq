@@ -26,6 +26,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     public data class Frame(val type: Int, val sequence: Long, val from: String, val to: String, val callId: String, val payload: ByteArray)
     public var onFrame: ((Frame) -> Unit)? = null
     public var onPeerFound: ((String) -> Unit)? = null
+    public var onListening: ((Int) -> Unit)? = null
     public var onError: ((Throwable) -> Unit)? = null
     /** Must return the 32-byte shared contact key for this peer. */
     public var proximityKeyProvider: ((String) -> ByteArray?)? = null
@@ -76,6 +77,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         executor.execute {
             try {
                 val listener = ServerSocket(0); server = listener
+                onListening?.invoke(listener.localPort)
                 val info = NsdServiceInfo().apply { serviceName = "socm-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(peerId.toByteArray(Charsets.UTF_8)); serviceType = SERVICE_TYPE; port = listener.localPort }
                 val reg = object : NsdManager.RegistrationListener {
                     override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {}
