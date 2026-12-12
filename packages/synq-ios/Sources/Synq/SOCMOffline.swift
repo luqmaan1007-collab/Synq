@@ -91,7 +91,6 @@ public final class SOCMOfflineTransport {
                       name.hasPrefix("socm-"),
                       let remote = Self.decodePeerName(String(name.dropFirst(5))),
                       remote != self.peerID else { continue }
-                self.onPeerFound?(remote)
                 if self.connections[remote] == nil {
                     self.attach(NWConnection(to: result.endpoint, using: tcp), peer: remote)
                 }
@@ -361,3 +360,57 @@ public final class SOCMOfflineCallSession {
     }
     private enum CallError: Error { case invalidKey, invalidFrame }
 }
+
+
+/// Encrypted SOCM messaging session sharing the same approved peer transport as voice calls.
+public final class SOCMOfflineMessagingSession {
+    public var onMessage: ((String) -> Void)?
+    public var onAttachment: ((_ isImage: Bool, _ data: Data) -> Void)?
+    public var onError: ((Error) -> Void)?
+    private let transport: SOCMOfflineTransport
+    private let peerID: String
+    private var key: Data
+    private var listenerID: UUID?
+
+    public init(transport: SOCMOfflineTransport, peerID: String, sessionKey: Data) throws {
+        guard sessionKey.count == 32 else { throw SOCMMessageError.invalidKey }
+        self.transport = transport
+        self.peerID = peerID
+        self.key = sessionKey
+        self.listenerID = transport.addFrameListener { [weak self] frame in
+            guard let self, frame.from == self.peerID else { return }
+            do {
+                switch frame.type {
+                case SOCMOfflineTransport.message:
+                    self.onMessage?(try self.transport.openMessage(frame, sessionKey: self.key))
+                case SOCMOfflineTransport.file, SOCMOfflineTransport.image:
+                    let clear = try self.transport.openAttachment(frame, sessionKey: self.key)
+                    self.onAttachment?(frame.type == SOCMOfflineTransport.image, clear)
+                default: break
+                }
+            } catch { self.onError?(error) }
+        }
+    }
+
+    public func sendMessage(_ text: String) throws {
+        try transport.sendMessage(text, to: peerID, sessionKey: key)
+    }
+
+    public func sendFileChunk(_ data: Data) throws {
+        try transport.sendAttachment(data, to: peerID, isImage: false, sessionKey: key)
+    }
+
+    public func sendImageChunk(_ data: Data) throws {
+        try transport.sendAttachment(data, to: peerID, isImage: true, sessionKey: key)
+    }
+
+    public func close() {
+        if let listenerID { transport.removeFrameListener(listenerID) }
+        listenerID = nil
+        key.resetBytes(in: 0..<key.count)
+    }
+
+    deinit { close() }
+}
+
+private enum SOCMMessageError: Error { case invalidKey }
