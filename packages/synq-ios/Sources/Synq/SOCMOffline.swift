@@ -26,6 +26,8 @@ public final class SOCMOfflineTransport {
     public var onFrame: ((Frame) -> Void)?
     public var onPeerFound: ((String) -> Void)?
     public var onError: ((Error) -> Void)?
+    /// Return the 32-byte shared contact key for the peer; coordinates are never sent in clear text.
+    public var proximityKeyProvider: ((String) -> Data?)?
 
     private let peerID: String
     private let queue = DispatchQueue(label: "dev.synq.socm.transport")
@@ -228,18 +230,28 @@ public final class SOCMOfflineTransport {
 
     private func sendProximityHello(to peer: String) {
         guard let point = localProximityPoint, proximityHelloSent.insert(peer).inserted else { return }
-        var payload = Data()
-        appendUInt64(point.latitude.bitPattern, to: &payload)
-        appendUInt64(point.longitude.bitPattern, to: &payload)
-        do { try send(type: Self.proximity, to: peer, callID: UUID(), payload: payload) }
-        catch { onError?(error) }
+        guard let key = proximityKeyProvider?(peer), key.count == 32 else {
+            onError?(SOCMError.proximityKeyUnavailable)
+            return
+        }
+        var clear = Data()
+        appendUInt64(point.latitude.bitPattern, to: &clear)
+        appendUInt64(point.longitude.bitPattern, to: &clear)
+        let id = UUID()
+        do {
+            let sealed = try SynqSGN.sealFrame(key: key, callID: id.uuidString, plaintext: clear)
+            try send(type: Self.proximity, to: peer, callID: id, payload: sealed)
+        } catch { onError?(error) }
     }
 
     private func acceptProximityFrame(_ frame: Frame, connection: NWConnection) throws {
-        guard frame.payload.count == 16, let local = localProximityPoint else { throw SOCMError.proximityUnavailable }
+        guard let local = localProximityPoint,
+              let key = proximityKeyProvider?(frame.from), key.count == 32 else { throw SOCMError.proximityUnavailable }
+        let clear = try SynqSGN.openFrame(key: key, callID: frame.callID.uuidString, frame: frame.payload)
+        guard clear.count == 16 else { throw SOCMError.invalidFrame }
         let remote = SOCMProximity.Point(
-            latitude: Double(bitPattern: Self.readUInt64(frame.payload, at: 0)),
-            longitude: Double(bitPattern: Self.readUInt64(frame.payload, at: 8))
+            latitude: Double(bitPattern: Self.readUInt64(clear, at: 0)),
+            longitude: Double(bitPattern: Self.readUInt64(clear, at: 8))
         )
         guard SOCMProximity().isWithinRange(local: local, remote: remote) else {
             connections.removeValue(forKey: frame.from)
@@ -292,7 +304,7 @@ public final class SOCMOfflineTransport {
     private static func readUInt64(_ data: Data, at i: Int) -> UInt64 {
         (UInt64(readUInt32(data, at: i)) << 32) | UInt64(readUInt32(data, at: i+4))
     }
-    private enum SOCMError: Error { case invalidFrame, peerNotConnected, proximityUnavailable, outsideProximityRange }
+    private enum SOCMError: Error { case invalidFrame, peerNotConnected, proximityUnavailable, proximityKeyUnavailable, outsideProximityRange }
 }
 
 /// Offline, end-to-end encrypted Opus voice call over SOCM's local peer connection.
