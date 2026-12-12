@@ -74,5 +74,5 @@ export declare function createDeviceId(random?: Uint8Array<ArrayBuffer>): string
 export * from './identity.js';
 export * from './vault.js';
 export * from './sgn.js';
-export * from './onx.js';
 export * from './handshake.js';
+export * from './voidmesh.js';

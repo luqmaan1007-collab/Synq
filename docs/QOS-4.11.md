@@ -1,25 +1,24 @@
-# Synq 4.11.0 — feedback routing and live capture adaptation
+# QoS 4.11 — Media Feedback and Adaptive Capture
 
-## ONX feedback dispatch
+This document describes reusable quality-of-service primitives. It does not define a network transport or imply that a browser/native peer connection is available.
 
-- Web: `SynqWebONX.registerMediaCall`, `dispatchMediaFeedback`, and `pollAndDispatchMediaFeedback` route feedback by call ID, recipient device and expected peer. `SynqWebCall` registers its handler and connects the jitter-buffer NACK/PLI callback to `sendMediaFeedback`; it unregisters on stop. Use `pollAndDispatchMediaFeedback()` in the app poll loop, then process the returned non-feedback packets.
-- Android: `SynqOnxMessaging.dispatchMediaFeedback` and `pollAndDispatchMediaFeedback` validate recipient, sender, call ID, stream, action and count before invoking `SynqCallSession.handleMediaFeedback`.
-- iOS: `ONXMessaging.dispatchMediaFeedback` and `pollAndDispatchMediaFeedback` do the equivalent using an active-call dictionary keyed by UUID.
+## Media feedback
 
-Only successfully routed feedback is acknowledged by the convenience poll methods. Unmatched or malformed packets are returned to the application for normal handling/review.
+The SDK contains media feedback and adaptation helpers for use by a host application's active call implementation. The host transport is responsible for delivering feedback to the correct peer and call.
 
-## Live adaptive capture
+Applications should validate, at minimum:
 
-- Android: when the QoS tier changes, `SynqCallSession` stops the current Camera2 capture, recreates the H.264 encoder at the selected even dimensions and bitrate/frame rate, and restarts capture using an available camera FPS range.
-- iOS: the call session recreates VideoToolbox at the selected dimensions/frame rate/bitrate, switches AVCaptureSession preset and camera frame duration, and scales camera pixel buffers to the encoder dimensions.
-- Web: the WebCodecs encoder continues applying bitrate, width, height and frame-rate changes directly.
+- The peer identity and active call identifier.
+- The media stream (audio or video).
+- The feedback action and sequence range.
+- Rate limits and the current call state.
 
-Native resolution changes are necessarily a controlled capture/encoder reconfiguration, not a single instantaneous codec property update. A brief video interruption may occur during a tier transition; audio remains running.
+Do not accept feedback for an unknown peer or inactive call.
 
-## Integration
+## Adaptive media
 
-Applications should use the `pollAndDispatchMediaFeedback` convenience methods (or call `dispatchMediaFeedback` from their existing poll loop). Maintain the active call registry for the lifetime of each call. Web applications should use `SynqWebCall` and call `SynqWebONX.pollAndDispatchMediaFeedback()` on their normal ONX polling cadence. Continue validating call state and applying application-level rate limits.
+The Web SDK includes jitter-buffer and bitrate adaptation utilities. Browser media capture and codec support vary by device and browser. Applications must feature-detect the required WebCodecs APIs and handle unavailable codecs or microphone permissions.
 
-## Validation status
+## Transport boundary
 
-Source-level checks and unit tests are run for this release. Full Android Gradle and iOS Xcode builds, three-platform device interoperability, and an independent security audit remain separate release gates; this release is not represented as production-certified.
+QoS utilities do not establish peer connectivity, perform peer discovery, provide offline storage, or bypass NAT/firewalls. A future VoidMesh media adapter must define authenticated feedback framing, retransmission policy, congestion behavior and cross-platform conformance tests before these utilities can be treated as an integrated end-to-end media path.

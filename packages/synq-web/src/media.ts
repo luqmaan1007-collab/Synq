@@ -1,13 +1,13 @@
 import { SynqAdaptiveJitterBuffer, SynqAdaptiveBitrate } from './qos.js';
 
 /** Synq encrypted real-time media primitives.
- * Wire payloads are SGN-encrypted before ODC transport. WebCodecs support is feature-detected.
+ * Wire payloads are SGN-encrypted before peer media transport. WebCodecs support is feature-detected.
  */
 export type MediaSend = (encrypted: Uint8Array, metadata?: { stream: number; frameId: number }) => Promise<void>;
 export type MediaEncrypt = (plain: Uint8Array) => Promise<Uint8Array>;
 export type MediaDecrypt = (cipher: Uint8Array) => Promise<Uint8Array>;
 
-const MAX_ODC_PLAINTEXT = 1054;
+const MAX_MEDIA_FRAGMENT_PLAINTEXT = 1054;
 const MEDIA_MAGIC = [0x53, 0x4e, 0x4d, 0x31]; // SNM1; shared with Android/iOS
 const AUDIO_STREAM = 1;
 const VIDEO_STREAM = 2;
@@ -42,11 +42,11 @@ class FragmentAssembler {
 }
 
 export function splitSynqMediaUnit(data: Uint8Array, stream: number, frameId: number, timestamp: number, keyFrame = true): Uint8Array[] {
-  const parts = Math.ceil(data.length / MAX_ODC_PLAINTEXT);
+  const parts = Math.ceil(data.length / MAX_MEDIA_FRAGMENT_PLAINTEXT);
   if (!parts || parts > 2048 || (stream !== AUDIO_STREAM && stream !== VIDEO_STREAM)) throw new Error('Encoded media frame is too large or stream is invalid');
   const out: Uint8Array[] = [];
   for (let i = 0; i < parts; i++) {
-    const body = data.subarray(i * MAX_ODC_PLAINTEXT, Math.min(data.length, (i + 1) * MAX_ODC_PLAINTEXT));
+    const body = data.subarray(i * MAX_MEDIA_FRAGMENT_PLAINTEXT, Math.min(data.length, (i + 1) * MAX_MEDIA_FRAGMENT_PLAINTEXT));
     const plain = new Uint8Array(18 + body.length); plain.set(encodeSynqMediaFragmentHeader(stream, frameId, i, parts, timestamp, keyFrame)); plain.set(body, 18); out.push(plain);
   }
   return out;

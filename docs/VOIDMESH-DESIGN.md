@@ -21,7 +21,7 @@ VoidMesh is Synq's serverless-first direct peer transport. It is designed to ope
 - Peer discovery beyond local discovery and previously exchanged peer addresses.
 - Authenticated identity/contact-card exchange and a reviewed key-agreement protocol.
 - Reliable delivery, replay protection, acknowledgements and call/media integration.
-- Complete removal of the legacy ONX code paths elsewhere in this branch.
+- All legacy ONX client implementations and the `server/onx/` service have been removed from the repository.
 
 ## Network and offline guarantees
 
@@ -52,6 +52,6 @@ The link adapter must frame incoming bytes and call `session.receive(bytes)`. Ne
 
 1. Port the frame codec and tests to Kotlin and Swift.
 2. Connect those codecs to native direct TCP transports with authenticated peer sessions.
-3. Replace legacy ONX message, attachment, signaling and voice dependencies with VoidMesh-native direct protocols.
+3. Implement VoidMesh-native messaging, attachment, signaling and voice/media protocols; the removed legacy APIs are not available as fallbacks.
 4. Implement a truthful browser capability adapter without WebRTC or hosted endpoints.
 5. Add cross-platform interoperability tests, resource benchmarks and an independent security review.
