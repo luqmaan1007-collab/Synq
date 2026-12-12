@@ -41,6 +41,8 @@ public final class SOCMOfflineTransport {
     private var approvedPeers = Set<String>()
     private var proximityHelloSent = Set<String>()
     private var frameListeners: [UUID: (Frame) -> Void] = [:]
+    private let listenerLock = NSLock()
+    private let approvalLock = NSLock()
     private let maxPayload = 60 * 1024
     private let headerBytes = 38
 
@@ -59,15 +61,24 @@ public final class SOCMOfflineTransport {
     @discardableResult
     public func addFrameListener(_ listener: @escaping (Frame) -> Void) -> UUID {
         let id = UUID()
+        listenerLock.lock()
         frameListeners[id] = listener
+        listenerLock.unlock()
         return id
     }
 
-    public func removeFrameListener(_ id: UUID) { frameListeners.removeValue(forKey: id) }
+    public func removeFrameListener(_ id: UUID) {
+        listenerLock.lock()
+        frameListeners.removeValue(forKey: id)
+        listenerLock.unlock()
+    }
 
     private func dispatchFrame(_ frame: Frame) {
         onFrame?(frame)
-        frameListeners.values.forEach { $0(frame) }
+        listenerLock.lock()
+        let listeners = Array(frameListeners.values)
+        listenerLock.unlock()
+        listeners.forEach { $0(frame) }
     }
 
     public func start() throws {
@@ -113,7 +124,10 @@ public final class SOCMOfflineTransport {
 
     public func send(type: UInt8, to: String, callID: UUID, payload: Data = Data()) throws {
         guard (Self.invite...Self.proximity).contains(type), payload.count <= maxPayload else { throw SOCMError.invalidFrame }
-        if type != Self.proximity && !approvedPeers.contains(to) { throw SOCMError.peerNotConnected }
+        approvalLock.lock()
+        let isApproved = approvedPeers.contains(to)
+        approvalLock.unlock()
+        if type != Self.proximity && !isApproved { throw SOCMError.peerNotConnected }
         guard let connection = connections[to] else { throw SOCMError.peerNotConnected }
         let body = try encode(Frame(type: type, sequence: sequence, from: peerID, to: to, callID: callID, payload: payload))
         sequence &+= 1
@@ -264,7 +278,9 @@ public final class SOCMOfflineTransport {
             connection.cancel()
             throw SOCMError.outsideProximityRange
         }
+        approvalLock.lock()
         let firstApproval = approvedPeers.insert(frame.from).inserted
+        approvalLock.unlock()
         sendProximityHello(to: frame.from)
         if firstApproval { onPeerFound?(frame.from) }
     }
@@ -288,7 +304,9 @@ public final class SOCMOfflineTransport {
         browser?.cancel(); browser = nil
         listener?.cancel(); listener = nil
         connections.values.forEach { $0.cancel() }
-        connections.removeAll(); buffers.removeAll(); approvedPeers.removeAll(); proximityHelloSent.removeAll(); frameListeners.removeAll()
+        connections.removeAll(); buffers.removeAll(); proximityHelloSent.removeAll()
+        approvalLock.lock(); approvedPeers.removeAll(); approvalLock.unlock()
+        listenerLock.lock(); frameListeners.removeAll(); listenerLock.unlock()
     }
 
     private static func decodePeerName(_ value: String) -> String? {
