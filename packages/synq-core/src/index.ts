@@ -1,5 +1,9 @@
 export type Region = 'europe' | 'asia' | 'africa' | 'north-america' | 'oceania';
-export const REGION_POLICY = Object.freeze({ launch: ['europe','asia','africa'] as Region[], planned: ['north-america','oceania'] as Region[] });
+// Region eligibility controls account/address acceptance only. It does NOT imply offline reachability.
+export const REGION_POLICY = Object.freeze({ launch: ['europe','asia','africa','north-america'] as Region[], planned: ['oceania'] as Region[] });
+
+/** SOCM proximity-mode policy target. Radio range is hardware/environment dependent and is not guaranteed. */
+export const SOCM_OFFLINE_MAX_DISTANCE_METERS = 15_000;
 
 // ISO 3166-1 alpha-2 country codes. Transcontinental countries are intentionally
 // present in both relevant regions so regional policy never excludes their users.
@@ -16,8 +20,8 @@ export function isRegionSupported(region: Region, includeFuture = false): boolea
 export function isCountrySupported(countryCode: string, includeFuture = false): boolean {
   const code = countryCode.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(code)) return false;
-  const regions: Region[] = ['africa', 'asia', 'europe'];
-  if (includeFuture) regions.push('north-america', 'oceania');
+  const regions: Region[] = [...REGION_POLICY.launch];
+  if (includeFuture) regions.push(...REGION_POLICY.planned);
   return regions.some(region => REGION_COUNTRIES[region].includes(code));
 }
 export function getSupportedCountries(region: Region, includeFuture = false): readonly string[] {
@@ -81,3 +85,5 @@ export * from './onx.js';
 export * from './handshake.js';
 
 export * from './pulse.js';
+
+export * from './proximity.js';

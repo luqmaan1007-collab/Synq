@@ -19,9 +19,16 @@ public final class SOCMOfflineTransport {
     public static let reject: UInt8 = 3
     public static let end: UInt8 = 4
     public static let audio: UInt8 = 5
+    public static let message: UInt8 = 6
+    public static let file: UInt8 = 7
+    public static let image: UInt8 = 8
+    public static let proximity: UInt8 = 9
     public var onFrame: ((Frame) -> Void)?
     public var onPeerFound: ((String) -> Void)?
+    public var onListeningPort: ((UInt16) -> Void)?
     public var onError: ((Error) -> Void)?
+    /// Return the 32-byte shared contact key for the peer; coordinates are never sent in clear text.
+    public var proximityKeyProvider: ((String) -> Data?)?
 
     private let peerID: String
     private let queue = DispatchQueue(label: "dev.synq.socm.transport")
@@ -30,6 +37,12 @@ public final class SOCMOfflineTransport {
     private var connections: [String: NWConnection] = [:]
     private var buffers: [ObjectIdentifier: Data] = [:]
     private var sequence: UInt64 = 1
+    private var localProximityPoint: SOCMProximity.Point?
+    private var approvedPeers = Set<String>()
+    private var proximityHelloSent = Set<String>()
+    private var frameListeners: [UUID: (Frame) -> Void] = [:]
+    private let listenerLock = NSLock()
+    private let approvalLock = NSLock()
     private let maxPayload = 60 * 1024
     private let headerBytes = 38
 
@@ -38,8 +51,39 @@ public final class SOCMOfflineTransport {
         self.peerID = peerID
     }
 
+    /// Set a fresh, user-consented location before discovery starts.
+    public func setLocalProximityPoint(_ point: SOCMProximity.Point) throws {
+        guard listener == nil, point.latitude.isFinite, point.longitude.isFinite,
+              abs(point.latitude) <= 90, abs(point.longitude) <= 180 else { throw SOCMError.invalidFrame }
+        localProximityPoint = point
+    }
+
+    @discardableResult
+    public func addFrameListener(_ listener: @escaping (Frame) -> Void) -> UUID {
+        let id = UUID()
+        listenerLock.lock()
+        frameListeners[id] = listener
+        listenerLock.unlock()
+        return id
+    }
+
+    public func removeFrameListener(_ id: UUID) {
+        listenerLock.lock()
+        frameListeners.removeValue(forKey: id)
+        listenerLock.unlock()
+    }
+
+    private func dispatchFrame(_ frame: Frame) {
+        onFrame?(frame)
+        listenerLock.lock()
+        let listeners = Array(frameListeners.values)
+        listenerLock.unlock()
+        listeners.forEach { $0(frame) }
+    }
+
     public func start() throws {
         guard listener == nil else { return }
+        guard localProximityPoint != nil, proximityKeyProvider != nil else { throw SOCMError.proximityUnavailable }
         let tcp = NWParameters.tcp
         let listener = try NWListener(using: tcp)
         let encodedID = Data(peerID.utf8).base64EncodedString()
@@ -49,7 +93,11 @@ public final class SOCMOfflineTransport {
         listener.service = NWListener.Service(name: "socm-" + encodedID, type: "_synq-socm._tcp")
         listener.newConnectionHandler = { [weak self] connection in self?.attach(connection, peer: nil) }
         listener.stateUpdateHandler = { [weak self] state in
-            if case .failed(let error) = state { self?.onError?(error) }
+            switch state {
+            case .ready: if let port = listener.port?.rawValue { self?.onListeningPort?(port) }
+            case .failed(let error): self?.onError?(error)
+            default: break
+            }
         }
         self.listener = listener
         listener.start(queue: queue)
@@ -62,7 +110,6 @@ public final class SOCMOfflineTransport {
                       name.hasPrefix("socm-"),
                       let remote = Self.decodePeerName(String(name.dropFirst(5))),
                       remote != self.peerID else { continue }
-                self.onPeerFound?(remote)
                 if self.connections[remote] == nil {
                     self.attach(NWConnection(to: result.endpoint, using: tcp), peer: remote)
                 }
@@ -76,7 +123,11 @@ public final class SOCMOfflineTransport {
     }
 
     public func send(type: UInt8, to: String, callID: UUID, payload: Data = Data()) throws {
-        guard (Self.invite...Self.audio).contains(type), payload.count <= maxPayload else { throw SOCMError.invalidFrame }
+        guard (Self.invite...Self.proximity).contains(type), payload.count <= maxPayload else { throw SOCMError.invalidFrame }
+        approvalLock.lock()
+        let isApproved = approvedPeers.contains(to)
+        approvalLock.unlock()
+        if type != Self.proximity && !isApproved { throw SOCMError.peerNotConnected }
         guard let connection = connections[to] else { throw SOCMError.peerNotConnected }
         let body = try encode(Frame(type: type, sequence: sequence, from: peerID, to: to, callID: callID, payload: payload))
         sequence &+= 1
@@ -86,6 +137,34 @@ public final class SOCMOfflineTransport {
         connection.send(content: packet, completion: .contentProcessed { [weak self] error in
             if let error { self?.onError?(error) }
         })
+    }
+
+    /// Send an authenticated encrypted text message to an already-connected SOCM peer.
+    public func sendMessage(_ text: String, to peer: String, sessionKey: Data) throws {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, sessionKey.count == 32 else { throw SOCMError.invalidFrame }
+        let id = UUID()
+        let sealed = try SynqSGN.sealFrame(key: sessionKey, callID: id.uuidString, plaintext: Data(text.utf8))
+        try send(type: Self.message, to: peer, callID: id, payload: sealed)
+    }
+
+    public func openMessage(_ frame: Frame, sessionKey: Data) throws -> String {
+        guard frame.type == Self.message else { throw SOCMError.invalidFrame }
+        let clear = try SynqSGN.openFrame(key: sessionKey, callID: frame.callID.uuidString, frame: frame.payload)
+        guard let text = String(data: clear, encoding: .utf8) else { throw SOCMError.invalidFrame }
+        return text
+    }
+
+    /// Send one encrypted file/image chunk. Callers must chunk assets larger than the frame limit.
+    public func sendAttachment(_ data: Data, to peer: String, isImage: Bool, sessionKey: Data) throws {
+        guard !data.isEmpty, data.count <= maxPayload - 28, sessionKey.count == 32 else { throw SOCMError.invalidFrame }
+        let id = UUID()
+        let sealed = try SynqSGN.sealFrame(key: sessionKey, callID: id.uuidString, plaintext: data)
+        try send(type: isImage ? Self.image : Self.file, to: peer, callID: id, payload: sealed)
+    }
+
+    public func openAttachment(_ frame: Frame, sessionKey: Data) throws -> Data {
+        guard frame.type == Self.file || frame.type == Self.image else { throw SOCMError.invalidFrame }
+        return try SynqSGN.openFrame(key: sessionKey, callID: frame.callID.uuidString, frame: frame.payload)
     }
 
     private func attach(_ connection: NWConnection, peer: String?) {
@@ -100,6 +179,7 @@ public final class SOCMOfflineTransport {
             }
         }
         connection.start(queue: queue)
+        if let peer { sendProximityHello(to: peer) }
         receive(on: connection, peer: peer)
     }
 
@@ -119,8 +199,13 @@ public final class SOCMOfflineTransport {
                         buffer.removeSubrange(0..<(4 + length))
                         let frame = try self.decode(body)
                         guard frame.to == self.peerID else { continue }
-                        if self.connections[frame.from] == nil { self.connections[frame.from] = connection; self.onPeerFound?(frame.from) }
-                        self.onFrame?(frame)
+                        if self.connections[frame.from] == nil { self.connections[frame.from] = connection }
+                        if frame.type == Self.proximity {
+                            try self.acceptProximityFrame(frame, connection: connection)
+                        } else {
+                            guard self.approvedPeers.contains(frame.from) else { throw SOCMError.peerNotConnected }
+                            self.dispatchFrame(frame)
+                        }
                     }
                     self.buffers[key] = buffer
                 } catch { self.onError?(error); connection.cancel(); self.buffers.removeValue(forKey: key); return }
@@ -147,7 +232,7 @@ public final class SOCMOfflineTransport {
     private func decode(_ data: Data) throws -> Frame {
         guard data.count >= headerBytes, Array(data.prefix(4)) == [83,79,67,77], data[4] == 1 else { throw SOCMError.invalidFrame }
         let type = data[5]
-        guard (Self.invite...Self.audio).contains(type), data[6] == 0, data[7] == 0 else { throw SOCMError.invalidFrame }
+        guard (Self.invite...Self.proximity).contains(type), data[6] == 0, data[7] == 0 else { throw SOCMError.invalidFrame }
         let seq = Self.readUInt64(data, at: 8)
         let fromLength = Int(data[16]), toLength = Int(data[17]), payloadLength = Int(Self.readUInt32(data, at: 18))
         guard (1...64).contains(fromLength), (1...64).contains(toLength), payloadLength <= maxPayload,
@@ -163,11 +248,65 @@ public final class SOCMOfflineTransport {
         return Frame(type: type, sequence: seq, from: from, to: to, callID: uuid, payload: data[payloadStart..<data.count])
     }
 
+    private func sendProximityHello(to peer: String) {
+        guard let point = localProximityPoint, proximityHelloSent.insert(peer).inserted else { return }
+        guard let key = proximityKeyProvider?(peer), key.count == 32 else {
+            onError?(SOCMError.proximityKeyUnavailable)
+            return
+        }
+        var clear = Data()
+        appendUInt64(point.latitude.bitPattern, to: &clear)
+        appendUInt64(point.longitude.bitPattern, to: &clear)
+        let id = UUID()
+        do {
+            let sealed = try SynqSGN.sealFrame(key: key, callID: id.uuidString, plaintext: clear)
+            try send(type: Self.proximity, to: peer, callID: id, payload: sealed)
+        } catch { onError?(error) }
+    }
+
+    private func acceptProximityFrame(_ frame: Frame, connection: NWConnection) throws {
+        guard let local = localProximityPoint,
+              let key = proximityKeyProvider?(frame.from), key.count == 32 else { throw SOCMError.proximityUnavailable }
+        let clear = try SynqSGN.openFrame(key: key, callID: frame.callID.uuidString, frame: frame.payload)
+        guard clear.count == 16 else { throw SOCMError.invalidFrame }
+        let remote = SOCMProximity.Point(
+            latitude: Double(bitPattern: Self.readUInt64(clear, at: 0)),
+            longitude: Double(bitPattern: Self.readUInt64(clear, at: 8))
+        )
+        guard SOCMProximity().isWithinRange(local: local, remote: remote) else {
+            connections.removeValue(forKey: frame.from)
+            connection.cancel()
+            throw SOCMError.outsideProximityRange
+        }
+        approvalLock.lock()
+        let firstApproval = approvedPeers.insert(frame.from).inserted
+        approvalLock.unlock()
+        sendProximityHello(to: frame.from)
+        if firstApproval { onPeerFound?(frame.from) }
+    }
+
+    /// Connect a known, reachable peer on cellular and reuse SOCM's call/message frame pipeline.
+    public func connectCellularPeer(host: String, port: UInt16, peerID: String, policy: SOCMMobileDataPolicy) throws {
+        switch policy.decision {
+        case .allow: break
+        case .deny: throw SOCMCellularTransport.TransportError.cellularDenied
+        case .ask: throw SOCMCellularTransport.TransportError.consentRequired
+        }
+        guard !host.isEmpty, port > 0, connections[peerID] == nil,
+              let nwPort = NWEndpoint.Port(rawValue: port) else { throw SOCMError.invalidFrame }
+        let parameters = policy.makeTCPParameters()
+        parameters.requiredInterfaceType = .cellular
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: nwPort)
+        attach(NWConnection(to: endpoint, using: parameters), peer: peerID)
+    }
+
     public func stop() {
         browser?.cancel(); browser = nil
         listener?.cancel(); listener = nil
         connections.values.forEach { $0.cancel() }
-        connections.removeAll(); buffers.removeAll()
+        connections.removeAll(); buffers.removeAll(); proximityHelloSent.removeAll()
+        approvalLock.lock(); approvedPeers.removeAll(); approvalLock.unlock()
+        listenerLock.lock(); frameListeners.removeAll(); listenerLock.unlock()
     }
 
     private static func decodePeerName(_ value: String) -> String? {
@@ -189,7 +328,7 @@ public final class SOCMOfflineTransport {
     private static func readUInt64(_ data: Data, at i: Int) -> UInt64 {
         (UInt64(readUInt32(data, at: i)) << 32) | UInt64(readUInt32(data, at: i+4))
     }
-    private enum SOCMError: Error { case invalidFrame, peerNotConnected }
+    private enum SOCMError: Error { case invalidFrame, peerNotConnected, proximityUnavailable, proximityKeyUnavailable, outsideProximityRange }
 }
 
 /// Offline, end-to-end encrypted Opus voice call over SOCM's local peer connection.
@@ -257,3 +396,57 @@ public final class SOCMOfflineCallSession {
     }
     private enum CallError: Error { case invalidKey, invalidFrame }
 }
+
+
+/// Encrypted SOCM messaging session sharing the same approved peer transport as voice calls.
+public final class SOCMOfflineMessagingSession {
+    public var onMessage: ((String) -> Void)?
+    public var onAttachment: ((_ isImage: Bool, _ data: Data) -> Void)?
+    public var onError: ((Error) -> Void)?
+    private let transport: SOCMOfflineTransport
+    private let peerID: String
+    private var key: Data
+    private var listenerID: UUID?
+
+    public init(transport: SOCMOfflineTransport, peerID: String, sessionKey: Data) throws {
+        guard sessionKey.count == 32 else { throw SOCMMessageError.invalidKey }
+        self.transport = transport
+        self.peerID = peerID
+        self.key = sessionKey
+        self.listenerID = transport.addFrameListener { [weak self] frame in
+            guard let self, frame.from == self.peerID else { return }
+            do {
+                switch frame.type {
+                case SOCMOfflineTransport.message:
+                    self.onMessage?(try self.transport.openMessage(frame, sessionKey: self.key))
+                case SOCMOfflineTransport.file, SOCMOfflineTransport.image:
+                    let clear = try self.transport.openAttachment(frame, sessionKey: self.key)
+                    self.onAttachment?(frame.type == SOCMOfflineTransport.image, clear)
+                default: break
+                }
+            } catch { self.onError?(error) }
+        }
+    }
+
+    public func sendMessage(_ text: String) throws {
+        try transport.sendMessage(text, to: peerID, sessionKey: key)
+    }
+
+    public func sendFileChunk(_ data: Data) throws {
+        try transport.sendAttachment(data, to: peerID, isImage: false, sessionKey: key)
+    }
+
+    public func sendImageChunk(_ data: Data) throws {
+        try transport.sendAttachment(data, to: peerID, isImage: true, sessionKey: key)
+    }
+
+    public func close() {
+        if let listenerID { transport.removeFrameListener(listenerID) }
+        listenerID = nil
+        key.resetBytes(in: 0..<key.count)
+    }
+
+    deinit { close() }
+}
+
+private enum SOCMMessageError: Error { case invalidKey }
