@@ -50,31 +50,6 @@ The repository's Android source module is also available at `packages/synq-andro
 
 Use the released `Synq.xcframework` binary for app integration. In Xcode, add the XCFramework to the app target's **Frameworks, Libraries, and Embedded Content** and select **Embed & Sign** when required for a dynamic framework. The source Swift package remains at `packages/synq-ios`.
 
-### iOS Swift package
-
-Requirements: macOS, Xcode 16 or newer, and the iOS SDK.
-
-```bash
-cd packages/synq-ios
-swift build
-```
-
-To build the Swift package locally:
-
-```bash
-swift build
-```
-
-The GitHub Actions iOS job archives both generic iOS device and iOS Simulator builds, then combines their frameworks into:
-
-```text
-Synq.xcframework
-```
-
-Download the **`synq-ios-xcframework`** artifact from the successful **Native library builds** workflow run. Add `Synq.xcframework` to your Xcode project and link it to your app target. The separate `Synq.o` object file and `.swiftmodule` metadata are build products, not the SDK distribution.
-
-GitHub Actions also builds the Android AAR independently. The iOS XCFramework and Android AAR are uploaded only when their respective jobs pass.
-
 ## ONX server address and deployment
 
 An **ONX address is the public base URL of the ONX server you operate**. Synq does not generate a hosted address automatically. You deploy the ONX server, point a DNS name to it, enable HTTPS, and use that base URL in every client.
