@@ -85,3 +85,5 @@ export * from './onx.js';
 export * from './handshake.js';
 
 export * from './pulse.js';
+
+export * from './proximity.js';
