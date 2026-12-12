@@ -29,7 +29,8 @@ import java.util.concurrent.atomic.AtomicLong
 public class SOCMCellularTransport(
     context: Context,
     public val peerId: String,
-    private val keyForPeer: (String) -> ByteArray?
+    private val keyForPeer: (String) -> ByteArray?,
+    private val allowCellular: () -> Boolean = { true }
 ) {
     public data class Frame(
         val type: Int, val sequence: Long, val from: String, val to: String,
@@ -37,6 +38,12 @@ public class SOCMCellularTransport(
     )
 
     public var onFrame: ((Frame) -> Unit)? = null
+    private val frameListeners = ConcurrentHashMap<String, (Frame) -> Unit>()
+    public fun addFrameListener(listener: (Frame) -> Unit): AutoCloseable {
+        val id = UUID.randomUUID().toString(); frameListeners[id] = listener
+        return AutoCloseable { frameListeners.remove(id) }
+    }
+    private fun dispatchFrame(frame: Frame) { onFrame?.invoke(frame); frameListeners.values.forEach { it(frame) } }
     public var onReady: ((Int) -> Unit)? = null
     public var onPeerConnected: ((String) -> Unit)? = null
     public var onError: ((Throwable) -> Unit)? = null
@@ -45,6 +52,7 @@ public class SOCMCellularTransport(
     private val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            if (!allowCellular()) return
             cellularNetwork = network
             startListenerIfRequested()
         }
@@ -62,10 +70,11 @@ public class SOCMCellularTransport(
     private val sequence = AtomicLong(1)
     private val sockets = ConcurrentHashMap<String, Socket>()
     private val writers = ConcurrentHashMap<String, DataOutputStream>()
-    private val executor = Executors.newFixedThreadPool(4)
+    private val executor = Executors.newFixedThreadPool(8)
 
     init {
         require(peerId.isNotBlank() && peerId.toByteArray().size <= 64)
+        if (!allowCellular()) return
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -86,7 +95,7 @@ public class SOCMCellularTransport(
 
     private fun startListenerIfRequested() {
         val port = requestedPort ?: return
-        if (closed || listener != null || cellularNetwork == null) return
+        if (closed || !allowCellular() || listener != null || cellularNetwork == null) return
         executor.execute {
             try {
                 if (closed || listener != null) return@execute
@@ -112,6 +121,7 @@ public class SOCMCellularTransport(
         require(host.isNotBlank() && port in 1..65535)
         executor.execute {
             try {
+                if (!allowCellular()) throw IllegalStateException("Cellular use is disabled in app preferences")
                 val network = cellularNetwork
                     ?: throw IllegalStateException("Mobile data is not available or enabled")
                 val socket = network.socketFactory.createSocket()
@@ -153,7 +163,7 @@ public class SOCMCellularTransport(
                 require(frame.from == remote) { "SOCM cellular sender mismatch" }
                 val key = keyForPeer(remote) ?: throw IllegalStateException("No trusted SGN key for peer")
                 val clear = SynqSGN.openFrame(key, frame.id, frame.payload)
-                onFrame?.invoke(frame.copy(payload = clear))
+                dispatchFrame(frame.copy(payload = clear))
             }
         } catch (t: Throwable) {
             if (!closed && t !is java.net.SocketException) onError?.invoke(t)
@@ -168,6 +178,7 @@ public class SOCMCellularTransport(
 
     /** Types: 1 invite, 2 accept, 3 reject, 4 end, 5 audio, 6 video, 7 text, 8 image, 9 file. */
     public fun send(type: Int, to: String, id: String, payload: ByteArray) {
+        require(allowCellular()) { "Cellular use is disabled in app preferences" }
         require(type in TYPE_INVITE..TYPE_FILE)
         require(payload.size <= MAX_PAYLOAD)
         val socket = sockets[to] ?: throw IllegalStateException("Peer is not connected")
@@ -197,7 +208,7 @@ public class SOCMCellularTransport(
         runCatching { connectivity.unregisterNetworkCallback(callback) }
         runCatching { listener?.close() }
         sockets.values.forEach { runCatching { it.close() } }
-        sockets.clear(); writers.clear(); executor.shutdownNow()
+        sockets.clear(); writers.clear(); frameListeners.clear(); executor.shutdownNow()
     }
 
     private fun encode(frame: Frame): ByteArray {
@@ -242,18 +253,15 @@ public class SOCMCellularCallSession(
     context: Context,
     private val transport: SOCMCellularTransport,
     private val peerId: String,
-    private val sessionKey: ByteArray,
     private val callId: String = UUID.randomUUID().toString(),
     private val onIncomingCall: () -> Unit = {},
     private val onEnded: () -> Unit = {},
     private val onError: (Throwable) -> Unit = {}
 ) {
-    private val key = sessionKey.copyOf()
     private lateinit var audio: SynqEncryptedSNC
     @Volatile private var active = false
 
     init {
-        require(key.size == 32)
         audio = SynqEncryptedSNC(context, { opus, timestamp ->
             if (active) try {
                 val payload = ByteBuffer.allocate(8 + opus.size).order(ByteOrder.BIG_ENDIAN).putLong(timestamp).put(opus).array()
@@ -283,5 +291,5 @@ public class SOCMCellularCallSession(
     public fun reject() { transport.send(SOCMCellularTransport.TYPE_REJECT, peerId, callId, ByteArray(0)); finish() }
     public fun end() { runCatching { transport.send(SOCMCellularTransport.TYPE_END, peerId, callId, ByteArray(0)) }; finish() }
     private fun startAudio() { if (active) return; audio.start(); active = true }
-    private fun finish() { active = false; audio.stop(); key.fill(0); onEnded() }
+    private fun finish() { active = false; audio.stop(); onEnded() }
 }
