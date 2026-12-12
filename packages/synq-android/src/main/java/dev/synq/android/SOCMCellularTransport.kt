@@ -6,8 +6,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import java.net.Socket
-import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -24,7 +24,7 @@ public class SOCMCellularTransport(context: Context, private val policy: SOCMMob
 
     private val app = context.applicationContext
     private val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    private val executor: Executor = Executors.newSingleThreadExecutor()
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val closed = AtomicBoolean(false)
     @Volatile private var activeSocket: Socket? = null
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -79,5 +79,6 @@ public class SOCMCellularTransport(context: Context, private val policy: SOCMMob
         networkCallback = null
         runCatching { activeSocket?.close() }
         activeSocket = null
+        executor.shutdownNow()
     }
 }
