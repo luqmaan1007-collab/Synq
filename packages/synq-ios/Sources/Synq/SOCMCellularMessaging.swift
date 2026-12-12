@@ -5,6 +5,7 @@ public final class SOCMCellularMessaging {
     public var onText: ((UUID, String) -> Void)?
     public var onImage: ((UUID, Data) -> Void)?
     public var onFile: ((UUID, Data) -> Void)?
+    public var onVideoFrame: ((UUID, Data) -> Void)?
     public var onError: ((Error) -> Void)?
 
     private let transport: SOCMCellularTransport
@@ -26,6 +27,8 @@ public final class SOCMCellularMessaging {
                 self.onImage?(frame.id, frame.payload)
             case SOCMCellularTransport.file:
                 self.onFile?(frame.id, frame.payload)
+            case SOCMCellularTransport.video:
+                self.onVideoFrame?(frame.id, frame.payload)
             default: break
             }
         }
@@ -39,6 +42,9 @@ public final class SOCMCellularMessaging {
     }
     public func sendFile(_ file: Data, id: UUID = UUID()) throws {
         try transport.sendFile(to: peerID, id: id, file: file)
+    }
+    public func sendVideoFrame(_ encodedFrame: Data, id: UUID = UUID()) throws {
+        try transport.sendVideoFrame(to: peerID, id: id, encodedFrame: encodedFrame)
     }
 
     public func close() {
