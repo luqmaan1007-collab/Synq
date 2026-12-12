@@ -122,7 +122,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     }
 
     public fun send(type: Int, to: String, callId: String, payload: ByteArray = ByteArray(0)) {
-        require(type in TYPE_INVITE..TYPE_AUDIO && payload.size <= MAX_PAYLOAD)
+        require(type in TYPE_INVITE..TYPE_TRANSFER_CHUNK && payload.size <= MAX_PAYLOAD)
         val socket = peers[to] ?: throw IllegalStateException("SOCM peer is not connected on the local network")
         val body = encode(Frame(type, sequence.getAndIncrement(), peerId, to, callId, payload))
         synchronized(socket) {
@@ -154,7 +154,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         require(bytes.size >= HEADER && bytes.copyOfRange(0,4).contentEquals(byteArrayOf(83,79,67,77)))
         val b=ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN); b.position(4)
         require((b.get().toInt() and 255)==1) { "SOCM version mismatch" }
-        val type=b.get().toInt() and 255; require(type in TYPE_INVITE..TYPE_AUDIO)
+        val type=b.get().toInt() and 255; require(type in TYPE_INVITE..TYPE_TRANSFER_CHUNK)
         require(b.short.toInt()==0)
         val seq=b.long; val fl=b.get().toInt() and 255; val tl=b.get().toInt() and 255; val pl=b.int
         val call=UUID(b.long,b.long)
@@ -164,7 +164,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     }
 
     public companion object {
-        public const val TYPE_INVITE=1; public const val TYPE_ACCEPT=2; public const val TYPE_REJECT=3; public const val TYPE_END=4; public const val TYPE_AUDIO=5
+        public const val TYPE_INVITE=1; public const val TYPE_ACCEPT=2; public const val TYPE_REJECT=3; public const val TYPE_END=4; public const val TYPE_AUDIO=5; public const val TYPE_TEXT=6; public const val TYPE_IMAGE=7; public const val TYPE_FILE=8; public const val TYPE_VIDEO=9; public const val TYPE_GROUP_JOIN=10; public const val TYPE_GROUP_LEAVE=11; public const val TYPE_GROUP_END=12; public const val TYPE_RECEIPT=13; public const val TYPE_TRANSFER_CHUNK=14
         private const val SERVICE_TYPE="_synq-socm._tcp."
         private const val HEADER=38
         private const val MIN_FRAME_BYTES=HEADER+2
