@@ -8,7 +8,7 @@ import java.util.concurrent.ScheduledExecutorService
 
 /** Android end-to-end A/V call: ONX signalling, Opus/H.264, SGN per-fragment encryption and ODC relay. */
 class SynqCallSession(
-    context: Context, baseUrl: String, host: String, port: Int = 8089,
+    private val context: Context, baseUrl: String, host: String, port: Int = 8089,
     private val deviceId: String, private val token: String, private val peerId: String,
     private val callId: String, sessionKey: ByteArray,
     private val videoEnabled: Boolean = false,
