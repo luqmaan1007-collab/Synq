@@ -90,7 +90,7 @@ The original Android source remains in `packages/synq-android`. It includes a se
 Use the SDK that matches the game's runtime—not one platform's package everywhere:
 
 - **Browser games:** use `@luqmaan772/synq-web` from TypeScript/JavaScript browser code.
-- **Android games:** integrate the Android Gradle library from Kotlin/Java Android code. The current Android package is only a library shell/configuration API; full game chat/voice support is not implemented yet.
+- **Android games:** integrate the Android Gradle library from Kotlin/Java Android code. The Android package includes the native SOCM cellular transport and voice/messaging APIs; game integrations must still connect their own player identity and UI.
 - **iOS games:** integrate the Swift package from Swift/iOS code. Use the iOS APIs and validate media capture/transport on real devices.
 - **Dedicated game servers:** a future VoidMesh game adapter may participate as a peer, subject to identity, authorization and lifecycle rules. The current repository does not yet provide this serverless adapter.
 
