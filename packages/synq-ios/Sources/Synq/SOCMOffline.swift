@@ -91,16 +91,32 @@ public final class SOCMOfflineTransport {
         })
     }
 
-    /// Send a bounded UTF-8 message over an already-connected SOCM peer path.
-    public func sendMessage(_ text: String, to peer: String) throws {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw SOCMError.invalidFrame }
-        try send(type: Self.message, to: peer, callID: UUID(), payload: Data(text.utf8))
+    /// Send an authenticated encrypted text message to an already-connected SOCM peer.
+    public func sendMessage(_ text: String, to peer: String, sessionKey: Data) throws {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, sessionKey.count == 32 else { throw SOCMError.invalidFrame }
+        let id = UUID()
+        let sealed = try SynqSGN.sealFrame(key: sessionKey, callID: id.uuidString, plaintext: Data(text.utf8))
+        try send(type: Self.message, to: peer, callID: id, payload: sealed)
     }
 
-    /// Send one file/image chunk. Callers must chunk assets larger than 60 KiB.
-    public func sendAttachment(_ data: Data, to peer: String, isImage: Bool) throws {
-        guard !data.isEmpty, data.count <= maxPayload else { throw SOCMError.invalidFrame }
-        try send(type: isImage ? Self.image : Self.file, to: peer, callID: UUID(), payload: data)
+    public func openMessage(_ frame: Frame, sessionKey: Data) throws -> String {
+        guard frame.type == Self.message else { throw SOCMError.invalidFrame }
+        let clear = try SynqSGN.openFrame(key: sessionKey, callID: frame.callID.uuidString, frame: frame.payload)
+        guard let text = String(data: clear, encoding: .utf8) else { throw SOCMError.invalidFrame }
+        return text
+    }
+
+    /// Send one encrypted file/image chunk. Callers must chunk assets larger than the frame limit.
+    public func sendAttachment(_ data: Data, to peer: String, isImage: Bool, sessionKey: Data) throws {
+        guard !data.isEmpty, data.count <= maxPayload - 28, sessionKey.count == 32 else { throw SOCMError.invalidFrame }
+        let id = UUID()
+        let sealed = try SynqSGN.sealFrame(key: sessionKey, callID: id.uuidString, plaintext: data)
+        try send(type: isImage ? Self.image : Self.file, to: peer, callID: id, payload: sealed)
+    }
+
+    public func openAttachment(_ frame: Frame, sessionKey: Data) throws -> Data {
+        guard frame.type == Self.file || frame.type == Self.image else { throw SOCMError.invalidFrame }
+        return try SynqSGN.openFrame(key: sessionKey, callID: frame.callID.uuidString, frame: frame.payload)
     }
 
     private func attach(_ connection: NWConnection, peer: String?) {
