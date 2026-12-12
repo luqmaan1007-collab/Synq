@@ -63,15 +63,17 @@ transport.start()
 iOS API outline:
 
 ```swift
+let transport = SOCMOfflineTransport(peerID: localPeerID)
+transport.proximityKeyProvider = { peerID in contactKeys[peerID] } // 32-byte shared key
 let proximity = SOCMProximity()
 proximity.onLocation = { point in
     guard let point else { return }
-    try? transport.setLocalProximityPoint(point)
+    do {
+        try transport.setLocalProximityPoint(point)
+        try transport.start() // start only after the location callback supplies a fix
+    } catch { print(error) }
 }
 proximity.requestPermission()
-proximity.requestCurrentPoint()
-transport.proximityKeyProvider = { peerID in contactKeys[peerID] } // 32-byte shared key
-try transport.start()
 ```
 
 Direct cellular session API:
