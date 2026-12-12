@@ -1,8 +1,8 @@
 # Synq 4.11.0
 
-Synq is a cross-platform communications SDK and self-hostable ONX relay prototype. The repository contains a TypeScript core and browser SDK, a Swift Package for iOS, and an Android Gradle library.
+Synq is a cross-platform communications SDK exploring a serverless, peer-to-peer communications architecture. The repository contains a TypeScript core and browser SDK, a Swift Package for iOS, and an Android Gradle library.
 
-> **Implementation status:** the repository contains the original Synq source tree for TypeScript core, Web, Android and iOS. The Android source includes ONX messaging and additional media-related classes; the iOS source includes messaging, codec and call-session components; Web exposes ONX messaging and browser media classes. Feature parity and end-to-end interoperability across all platforms are not yet certified.
+> **Implementation status:** the repository contains the original Synq source tree for TypeScript core, Web, Android and iOS. The current source still contains legacy relay-based messaging components and platform media components. The proposed Synq VoidMesh architecture is a design direction, not an implemented or validated replacement yet. Feature parity and end-to-end interoperability across all platforms are not certified.
 >
 > **Binary distribution:** publish the Android AAR and iOS `Synq.xcframework` as separate release artifacts when each has been built and validated. The source repository remains available here; binary files are not assumed to be present in the source folders. The current CI workflow is configured to create the iOS XCFramework and Android AAR artifacts, but do not describe either as verified until the corresponding workflow job succeeds.
 >
@@ -20,7 +20,7 @@ The project's current launch policy allows countries in **Africa, Asia and Europ
 | Web SDK | `packages/synq-web` | Browser apps and browser-based games |
 | Android library | `packages/synq-android` | Android apps and Android game clients |
 | iOS library | `packages/synq-ios` | iPhone/iPad apps and iOS games |
-| ONX relay prototype | `server/onx` | Self-hosted message relay |
+| VoidMesh design | `docs/VOIDMESH-DESIGN.md` | Proposed serverless peer-to-peer architecture |
 
 ## Build and test
 
@@ -44,41 +44,21 @@ dependencies {
 }
 ```
 
-The repository's Android source module is also available at `packages/synq-android` for contributors who need to inspect or integrate the original source. See [Android usage and ONX setup](packages/synq-android/README.md) for complete Kotlin examples.
+The repository's Android source module is also available at `packages/synq-android` for contributors who need to inspect or integrate the original source. See [Android SDK usage](packages/synq-android/README.md) for Android integration details and current implementation status.
 
 ### iOS binary integration
 
 Use the released `Synq.xcframework` binary for app integration. In Xcode, add the XCFramework to the app target's **Frameworks, Libraries, and Embedded Content** and select **Embed & Sign** when required for a dynamic framework. The source Swift package remains at `packages/synq-ios`.
 
-## ONX server address and deployment
+## Synq VoidMesh: serverless communications design
 
-An **ONX address is the public base URL of the ONX server you operate**. Synq does not generate a hosted address automatically. You deploy the ONX server, point a DNS name to it, enable HTTPS, and use that base URL in every client.
+Synq VoidMesh is the proposed peer-to-peer direction for messaging, voice/video calls and multilayer data transport. Its goal is to let devices discover and connect to one another directly, without requiring users to configure an ONX URL, HTTPS endpoint, VPS or centrally hosted Synq server.
 
-Example: if your server's domain is `onx.example.com`, the client base URL is:
+**Important: VoidMesh is a design proposal, not a feature currently delivered by the published AAR or XCFramework.** The current SDK binaries must not be described as serverless until the peer discovery, connection, reliability, encryption and platform adapters have actually been implemented and tested.
 
-```text
-https://onx.example.com
-```
+The design is described in [VoidMesh architecture](docs/VOIDMESH-DESIGN.md). Direct device-to-device communication can avoid a central application server when the network permits it. Some networks block inbound connections or place devices behind carrier-grade NAT; without a relay or other reachable peer, a direct connection may fail. Devices that are offline cannot receive live messages. Store-and-forward can work only when another participating device is online and has the message.
 
-Do not add `/v1/message` to the base URL; the SDK adds API paths itself. The ONX process listens on HTTP `:8088` and ODC voice UDP `:8089` by default. Put HTTP behind a TLS reverse proxy on port 443, forward requests to the ONX HTTP listener, allow the UDP voice port through your firewall, and configure the WebSocket upgrade route if browser voice is used. Use a persistent disk for `SYNQ_STATE_FILE`.
-
-Example server environment:
-
-```sh
-SYNQ_HTTP_ADDR=':8088' \
-SYNQ_VOICE_ADDR=':8089' \
-SYNQ_ENROLLMENT_KEY='use-a-long-random-secret' \
-SYNQ_STATE_FILE='./data/onx-state.json' \
-go run ./server/onx
-```
-
-Create/enroll devices through a trusted backend, not directly from a public app. The backend sends `POST https://onx.example.com/v1/enroll` with JSON containing `id`, `publicKey` and `enrollmentKey`; it receives a `deviceId` and bearer `token`. Keep the enrollment key private and issue each app installation its own device token. Never commit tokens or enrollment secrets.
-
-The ONX URL is server infrastructure you control. The repository does not currently provide a hosted Synq ONX domain or managed relay service.
-
-## Resource usage
-
-Synq is an SDK, not a permanently running background service by itself. If your app does not create a client, poll, capture media or start a call, the SDK has no continuous media-processing loop to run. Messaging uses network requests and small JSON payloads; it does not require GPU acceleration. Actual RAM, CPU, battery and data use are **not zero or guaranteed fixed**: they depend on the host app, polling frequency, message/attachment sizes, encryption, active audio/video, codec settings and device. Audio/video calls and camera encoding can use noticeable CPU, memory and battery. Stop sessions and release capture/codec resources when finished. No benchmark currently supports a claim that Synq uses no RAM, CPU or GPU.
+Synq does not promise zero CPU or RAM. An idle SDK can avoid background work, but active discovery, encryption, messaging and calls necessarily consume some device resources. The design avoids GPU use for ordinary text messaging; video encoding/rendering may use hardware media acceleration.
 
 ## Use Synq in a web app
 
@@ -118,7 +98,7 @@ const incoming = await synq.poll();
 console.log(incoming);
 ```
 
-The browser SDK uses authenticated HTTP endpoints for ONX. Browser media uses browser-supported Web APIs and the WebSocket ODC gateway; browsers cannot open raw UDP sockets. Check device support before enabling media:
+The current browser SDK still uses its legacy relay transport. The proposed VoidMesh browser transport is not implemented; browsers cannot open raw UDP sockets, so a browser-specific peer transport adapter is required. Check device support before enabling media:
 
 ```ts
 import { detectSynqWebCapabilities } from "@luqmaan772/synq-web";
@@ -129,7 +109,7 @@ if (!capabilities.microphone || !capabilities.opus) {
 }
 ```
 
-Camera/microphone access requires a secure context (HTTPS or localhost) and user permission. Codec support varies by browser and device.
+Camera/microphone access requires a browser secure context and user permission. Codec support varies by browser and device. This browser platform constraint does not mean Synq VoidMesh uses HTTPS as its proposed transport protocol.
 
 ## Use Synq in an Android app
 
@@ -163,7 +143,7 @@ val config = SynqAndroidConfig(
 )
 ```
 
-The Android package includes the version/configuration API and a Camera2-based front-camera capture adapter that converts camera frames to I420. It does **not yet** provide the complete Android ONX client, audio/Opus pipeline, end-to-end H.264 encode/decode pipeline, call session, or media transport. The configuration object does not itself connect to the relay. Do not treat this as a complete calling or messaging implementation.
+The Android package includes its current configuration and media-related source. It does not yet implement the proposed VoidMesh peer discovery, direct transport, multilayer routing or complete end-to-end calling stack. Do not treat the current AAR as a serverless calling or messaging implementation.
 
 The library manifest declares Internet, microphone and camera permissions. Android apps must still request runtime microphone/camera permission from the user before capture.
 
@@ -244,12 +224,11 @@ For proximity or party voice, the Minecraft plugin/mod must manage player presen
 
 ## Architecture and security notes
 
-- ONX messages use authenticated relay requests with device identity and bearer-token authorization.
-- The web SDK transports browser media through a WebSocket gateway; browser code cannot use raw UDP.
-- Native voice transport and browser transport are different platform adapters. Do not assume a transport is interchangeable without protocol and interoperability tests.
-- Establish session keys through the documented SGN protocol; never invent, reuse or hard-code production keys.
-- Use TLS, short-lived scoped tokens, server-side authorization, rate limits and abuse controls.
-- Do not log bearer tokens, session keys, plaintext private messages or decrypted attachments.
+- The existing ONX code is a legacy relay-based prototype; it is not the proposed VoidMesh architecture.
+- VoidMesh is planned as direct peer-to-peer transport with independent discovery, connection, routing, reliability, encryption and media layers.
+- Browser, Android and iOS require different platform transport adapters; do not assume one implementation works identically on every platform.
+- End-to-end encryption, peer authentication, replay protection and safe key rotation are mandatory design requirements, not completed features of the proposal.
+- Do not log device credentials, session keys, plaintext private messages or decrypted attachments.
 
 ## Reliability and protocol documentation
 
