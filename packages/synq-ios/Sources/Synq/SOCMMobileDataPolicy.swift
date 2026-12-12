@@ -31,7 +31,7 @@ public final class SOCMMobileDataPolicy {
         switch defaults.string(forKey: key) {
         case "always": return .allow
         case "never": return .deny
-        default: return allowThisSession ? .allow : .ask
+        default: return allowThisSession || defaults.object(forKey: key) == nil ? .allow : .ask
         }
     }
 
