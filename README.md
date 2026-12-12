@@ -22,11 +22,11 @@ VoidMesh does not create a hosted endpoint, relay, mailbox, rendezvous server or
 
 ### TextMesh
 
-TextMesh provides text messaging over VoidMesh. Messages are encrypted through the supplied AEAD cipher, assigned message IDs and acknowledged by the recipient. Unacknowledged messages can be retried while the session and direct link remain available. Persistent offline storage is a host-app responsibility.
+TextMesh provides text messaging over VoidMesh. TypeScript uses the supplied AEAD cipher; Android and iOS provide native TextMeshSOCMSession implementations using SGN AES-GCM. Messages have IDs and acknowledgements, with bounded pending queues and explicit retry. Persistent offline storage is a host-app responsibility.
 
 ### VideoMesh
 
-VideoMesh provides call offer/answer/hangup state and routes encrypted audio/video media frames over VoidMesh. Platform capture and codec engines provide Opus/H.264 encode/decode. The Web SDK includes WebCodecs media primitives; Android and iOS contain native media pipelines.
+VideoMesh provides call offer/answer/hangup state and routes encrypted audio/video media frames over VoidMesh. The Web SDK includes a WebCodecs VideoMesh engine; Android and iOS provide native Opus/H.264 call sessions with listen, accept, reject and hangup methods. Native call signaling and QoS feedback are SGN-sealed; media fragments are SGN-sealed before VMSH transport.
 
 ### Platform transports
 

@@ -3,10 +3,10 @@
 ## Implemented protocol surface
 
 - VoidMesh v1: strict binary framing, sender/recipient checks, 2 MiB payload cap, authenticated-encryption contract, direct-link session, bounded pending messages, acknowledgements, explicit retry, media retransmission cache and call/media frame types.
-- TextMesh: text send API over VoidMesh with delivery acknowledgement and explicit retry of unacknowledged messages.
+- TextMesh: TypeScript text API plus native Android/iOS TextMeshSOCMSession implementations with SGN-sealed messages, delivery acknowledgements, bounded pending queues, duplicate-ack caching and explicit retry.
 - VideoMesh: call offer/answer/hangup state and binary media frame routing over VoidMesh. Platform codecs are supplied by a platform engine.
 - Browser: WebSocket byte-link adapter and AES-GCM WebCrypto adapter. The browser adapter requires a reachable peer WebSocket endpoint; no server or endpoint is bundled.
-- Android/iOS: VoidMeshSOCMAdapter carries VMSH frames over the existing SOCM direct TCP connection, fragmenting them into bounded SOCM records. It uses SOCM local discovery and peer approval.
+- Android/iOS: VoidMeshSOCMAdapter carries VMSH frames over the existing SOCM direct TCP connection, fragmenting them into bounded SOCM records. Native call transports SGN-seal call offers/answers/hangups and QoS feedback; native TextMesh sessions SGN-seal messages and ACKs. It uses SOCM local discovery and peer approval.
 
 ## Codec implementations
 
