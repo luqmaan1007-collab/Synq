@@ -10,7 +10,7 @@ Synq is a cross-platform communications SDK exploring a serverless, peer-to-peer
 
 ## Supported regions
 
-The project's current launch policy allows countries in **Africa, Asia and Europe**. North America and Oceania are future regions. This is an eligibility policy, not proof that regional servers are deployed or that every country has live service coverage.
+The project's current launch policy allows countries in **Africa, Asia, Europe and North America**. Oceania is planned. This is an eligibility policy, not proof that regional servers are deployed or that every country has live service coverage.
 
 ## Repository packages
 
@@ -21,7 +21,8 @@ The project's current launch policy allows countries in **Africa, Asia and Europ
 | Android library | `packages/synq-android` | Android apps and Android game clients |
 | iOS library | `packages/synq-ios` | iPhone/iPad apps and iOS games |
 | Pulse v1 | `docs/PULSE-V1.md` | Shared binary packet codec |
-| SOCM | `docs/SOCM-OFFLINE-CALLING.md` | Native offline calling over local Wi-Fi/hotspot |
+| SOCM | `docs/SOCM-OFFLINE-CALLING.md` | Native nearby calling over local Wi-Fi/hotspot |
+| SOCM proximity/cellular | `docs/SOCM-PROXIMITY-CELLULAR-STATUS.md` | 15 km geographic checks and direct cellular TCP path limits |
 | VoidMesh design | `docs/VOIDMESH-DESIGN.md` | Broader serverless peer-to-peer architecture |
 
 ## Build and test
@@ -68,7 +69,7 @@ The current Web SDK in this repository is the legacy relay-based implementation.
 
 ## iOS SDK status
 
-The iOS package includes the shared `SynqPulse` codec and a native SOCM prototype using Bonjour and direct TCP for offline Opus calls on the same local network. See [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md). It is not yet validated across physical devices or production-certified.
+The iOS package includes the shared `SynqPulse` codec, Bonjour-based local SOCM calling, message/file/image frame types, a foreground location-based 15 km geographic check, and a direct cellular TCP primitive for an already-known reachable peer endpoint. The cellular primitive is not yet wired into the call session or full remote messaging service. See [SOCM proximity and cellular status](docs/SOCM-PROXIMITY-CELLULAR-STATUS.md). Real-device interoperability remains unverified.
 
 ## Use Synq in an Android app
 
@@ -103,7 +104,7 @@ Minecraft has different extension environments, so choose the integration by edi
 
 A future Java plugin or mod adapter can expose a Minecraft player as a Synq peer. It must map Minecraft UUIDs to verified Synq peer identities, enforce permissions and run network work asynchronously rather than blocking the server tick thread.
 
-**This adapter is not implemented yet.** The current ONX envelope and relay example belongs to the legacy architecture and is not the proposed VoidMesh API.
+A lightweight Paper plugin is now present at `integrations/minecraft-paper`. It provides `/synq status`, `/synq id`, and local `/synq msg <player> <message>` commands. It creates no idle polling task, socket, media engine, or background worker. Remote Synq server-to-server delivery and voice chat are not implemented by this plugin.
 
 ### Minecraft Bedrock Edition
 
@@ -111,7 +112,7 @@ Bedrock add-ons and Script API packs run in a different JavaScript environment f
 
 ### Game voice chat
 
-For proximity or party voice, the Minecraft plugin/mod must manage player presence, party/proximity membership and consent, then connect a compatible native or web client to a Synq call session. The complete Android native call stack is not available yet, and Minecraft integration is not included as a ready-made plugin in this repository.
+For proximity or party voice, the Minecraft plugin/mod must manage player presence, party/proximity membership and consent, then connect a compatible native or web client to a Synq call session. The Paper plugin is a local chat/identity bridge only; it does not carry remote voice/video or connect Minecraft servers.
 
 ## Architecture and security notes
 
@@ -125,6 +126,7 @@ For proximity or party voice, the Minecraft plugin/mod must manage player presen
 
 - [Synq Pulse v1](docs/PULSE-V1.md) — shared wire format and TypeScript/Kotlin/Swift codecs.
 - [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md) — native Android/iOS offline voice-call prototype.
+- [SOCM proximity and cellular status](docs/SOCM-PROXIMITY-CELLULAR-STATUS.md) — geographic range, mobile-data routing and current limitations.
 - [QoS 4.11](docs/QOS-4.11.md) — jitter buffering, loss recovery and adaptive media decisions.
 - [QoS 4.10](docs/QOS-4.10.md)
 - [SGN/2 protocol](docs/SGN2-PROTOCOL.md)
