@@ -176,7 +176,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     }
 
     public companion object {
-        public const val TYPE_INVITE=1; public const val TYPE_ACCEPT=2; public const val TYPE_REJECT=3; public const val TYPE_END=4; public const val TYPE_AUDIO=5
+        public const val TYPE_INVITE=1; public const val TYPE_ACCEPT=2; public const val TYPE_REJECT=3; public const val TYPE_END=4; public const val TYPE_AUDIO=5; public const val TYPE_MESSAGE=6; public const val TYPE_FILE=7; public const val TYPE_IMAGE=8
         private const val SERVICE_TYPE="_synq-socm._tcp."
         private const val HEADER=38
         private const val MIN_FRAME_BYTES=HEADER+2
