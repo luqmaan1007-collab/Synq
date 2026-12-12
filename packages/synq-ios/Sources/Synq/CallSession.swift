@@ -5,7 +5,9 @@ import CoreImage
 
 /// Host-provided direct peer transport contract for an authenticated Synq call.
 public protocol SynqCallTransport: AnyObject {
-    var onEncryptedFrame: ((String, String, Data) -> Void)? { get set }
+    var onEncryptedFrame: ((String, String, Data) -> Void)?
+    var onMediaFeedback: ((String, UInt32, String, Int) -> Void)? { get set }
+    var onSignal: ((String, Data) -> Void)? { get set } { get set }
     func start() throws
     func sendCallInvite(to: String, callID: UUID) async throws
     func sendEncryptedFrame(to: String, callID: String, encryptedFrame: Data)
@@ -15,6 +17,7 @@ public protocol SynqCallTransport: AnyObject {
 
 /// Native iOS A/V call media pipeline. The host supplies the direct peer transport.
 public final class SynqCallSession {
+    public var onCallSignal: ((String, Data) -> Void)?
     private let transport: SynqCallTransport
     private let peerID: String
     private let callID: UUID
@@ -135,6 +138,8 @@ public final class SynqCallSession {
     }
 
     public func start() async throws {
+        transport.onMediaFeedback = { [weak self] stream, first, action, count in self?.handleMediaFeedback(stream: stream, frameID: first, action: action, count: count) }
+        transport.onSignal = { [weak self] type, payload in self?.onCallSignal?(type, payload) }
         try transport.start()
         try await transport.sendCallInvite(to: peerID, callID: callID)
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInteractive))

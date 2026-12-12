@@ -15,6 +15,8 @@ interface SynqCallTransport {
     fun sendCallInvite(peerId: String, callId: String)
     fun sendEncryptedFrame(peerId: String, callId: String, frame: ByteArray)
     fun sendMediaFeedback(peerId: String, callId: String, stream: String, firstMissing: Long, count: Int, action: String)
+    fun setMediaFeedbackHandler(handler: ((String, Long, String, Int) -> Unit)?) {}
+    fun setCallSignalHandler(handler: ((String, ByteArray) -> Unit)?) {}
     fun close()
 }
 
@@ -26,6 +28,7 @@ class SynqCallSession(
     private val videoWidth: Int = 640, private val videoHeight: Int = 480,
     private val onError: (Throwable) -> Unit = {}
 ) {
+    var onCallSignal: ((String, ByteArray) -> Unit)? = null
     private val key = sessionKey.copyOf()
     private val reassembler = SynqMediaReassembler()
     private val audioFrameIds = AtomicInteger(1)
@@ -88,6 +91,8 @@ class SynqCallSession(
     }
 
     fun start() {
+        transport.setMediaFeedbackHandler { stream, frameId, action, count -> handleMediaFeedback(stream, frameId, action, count) }
+        transport.setCallSignalHandler { type, payload -> onCallSignal?.invoke(type, payload) }
         transport.start(::onEncryptedFrame)
         transport.sendCallInvite(peerId, callId)
         try {
