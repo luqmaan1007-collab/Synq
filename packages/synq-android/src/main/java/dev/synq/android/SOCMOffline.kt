@@ -131,16 +131,30 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         }
     }
 
-    /** Local SOCM text message; use a fresh frame ID and keep payloads below the frame limit. */
-    public fun sendMessage(to: String, text: String) {
-        require(text.isNotBlank())
-        send(TYPE_MESSAGE, to, UUID.randomUUID().toString(), text.toByteArray(Charsets.UTF_8))
+    /** Send an authenticated encrypted text message to an already-connected SOCM peer. */
+    public fun sendMessage(to: String, text: String, sessionKey: ByteArray) {
+        require(text.isNotBlank() && sessionKey.size == 32)
+        val id = UUID.randomUUID().toString()
+        val sealed = SynqSGN.sealFrame(sessionKey, id, text.toByteArray(Charsets.UTF_8))
+        send(TYPE_MESSAGE, to, id, sealed)
     }
 
-    /** One bounded file/image chunk. Larger assets must be chunked by the caller. */
-    public fun sendAttachment(to: String, bytes: ByteArray, image: Boolean) {
-        require(bytes.isNotEmpty() && bytes.size <= MAX_PAYLOAD)
-        send(if (image) TYPE_IMAGE else TYPE_FILE, to, UUID.randomUUID().toString(), bytes)
+    public fun openMessage(frame: Frame, sessionKey: ByteArray): String {
+        require(frame.type == TYPE_MESSAGE)
+        return String(SynqSGN.openFrame(sessionKey, frame.callId, frame.payload), Charsets.UTF_8)
+    }
+
+    /** Send one encrypted file/image chunk. Larger assets must be chunked by the caller. */
+    public fun sendAttachment(to: String, bytes: ByteArray, image: Boolean, sessionKey: ByteArray) {
+        require(bytes.isNotEmpty() && sessionKey.size == 32 && bytes.size <= MAX_PAYLOAD - 28)
+        val id = UUID.randomUUID().toString()
+        val sealed = SynqSGN.sealFrame(sessionKey, id, bytes)
+        send(if (image) TYPE_IMAGE else TYPE_FILE, to, id, sealed)
+    }
+
+    public fun openAttachment(frame: Frame, sessionKey: ByteArray): ByteArray {
+        require(frame.type == TYPE_FILE || frame.type == TYPE_IMAGE)
+        return SynqSGN.openFrame(sessionKey, frame.callId, frame.payload)
     }
 
     public fun stop() {
