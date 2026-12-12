@@ -31,7 +31,19 @@ public final class SOCMProximity: NSObject, CLLocationManagerDelegate {
 
     /// Must be called from an app UI flow after explaining why location is needed.
     public func requestPermission() {
-        manager.requestWhenInUseAuthorization()
+        if hasLocationPermission {
+            manager.requestLocation()
+        } else {
+            manager.requestWhenInUseAuthorization()
+        }
+    }
+
+    public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if hasLocationPermission {
+            manager.requestLocation()
+        } else if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
+            onLocation?(nil)
+        }
     }
 
     public func requestCurrentPoint() {
