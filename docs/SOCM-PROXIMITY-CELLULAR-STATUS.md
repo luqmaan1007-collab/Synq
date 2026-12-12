@@ -28,7 +28,7 @@ These are direct TCP path primitives for a peer endpoint that is already known a
 
 ## SOCM payload frames
 
-The local SOCM frame codec now reserves types 6, 7 and 8 for text messages, file chunks and image chunks on Android and iOS. The helper methods send one frame up to 60 KiB; applications must chunk larger files and reassemble them. These frame types are not a persistent offline mailbox.
+The local SOCM frame codec now reserves types 6, 7 and 8 for text messages, file chunks and image chunks on Android and iOS. The native helpers encrypt these payloads with the shared SGN AES-GCM frame primitive. One encrypted frame is limited to 60 KiB; applications must chunk larger files and reassemble them. These frame types are not a persistent offline mailbox.
 
 The new cellular TCP classes expose a direct socket/connection but are not yet wired into `SOCMOfflineCallSession` or a complete remote messaging session. The current native call session still attaches to the Bonjour/NSD local transport. Do not describe remote cellular calling, remote cellular message delivery, cross-platform interoperability, or offline store-and-forward as completed until those sessions, discovery, security handshake and device tests are implemented.
 
