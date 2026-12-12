@@ -20,7 +20,8 @@ The project's current launch policy allows countries in **Africa, Asia and Europ
 | Web SDK | `packages/synq-web` | Browser apps and browser-based games |
 | Android library | `packages/synq-android` | Android apps and Android game clients |
 | iOS library | `packages/synq-ios` | iPhone/iPad apps and iOS games |
-| Pulse v1 | `docs/PULSE-V1.md` | Shared binary framing and direct browser peer-link prototype |
+| Pulse v1 | `docs/PULSE-V1.md` | Shared binary packet codec |
+| SOCM | `docs/SOCM-OFFLINE-CALLING.md` | Native offline calling over local Wi-Fi/hotspot |
 | VoidMesh design | `docs/VOIDMESH-DESIGN.md` | Broader serverless peer-to-peer architecture |
 
 ## Build and test
@@ -67,7 +68,7 @@ The current Web SDK in this repository is the legacy relay-based implementation.
 
 ## iOS SDK status
 
-The iOS package now includes the shared `SynqPulse` v1 binary frame codec. It does not yet include a native peer connection manager, discovery layer, reliable message delivery or a complete serverless call session.
+The iOS package includes the shared `SynqPulse` codec and a native SOCM prototype using Bonjour and direct TCP for offline Opus calls on the same local network. See [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md). It is not yet validated across physical devices or production-certified.
 
 ## Use Synq in an Android app
 
@@ -122,7 +123,8 @@ For proximity or party voice, the Minecraft plugin/mod must manage player presen
 
 ## Reliability and protocol documentation
 
-- [Synq Pulse v1](docs/PULSE-V1.md) — shared wire format, TypeScript/Kotlin/Swift codecs and direct WebRTC prototype.
+- [Synq Pulse v1](docs/PULSE-V1.md) — shared wire format and TypeScript/Kotlin/Swift codecs.
+- [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md) — native Android/iOS offline voice-call prototype.
 - [QoS 4.11](docs/QOS-4.11.md) — jitter buffering, loss recovery and adaptive media decisions.
 - [QoS 4.10](docs/QOS-4.10.md)
 - [SGN/2 protocol](docs/SGN2-PROTOCOL.md)
