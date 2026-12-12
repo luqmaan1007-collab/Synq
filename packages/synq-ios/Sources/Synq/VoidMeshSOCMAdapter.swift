@@ -9,7 +9,7 @@ public final class VoidMeshSOCMAdapter {
     private let localPeerID: String
     private let remotePeerID: String
     private let transportCallID: UUID
-    private let listenerID: UUID
+    private var listenerID: UUID? = nil
     private let lock = NSLock()
     private struct Assembly {
         let total: Int
