@@ -63,8 +63,8 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
                 case .media:
                     if frame.payload.starts(with:Self.qosMagic) {
                         let json=frame.payload.dropFirst(4)
-                        guard let clear=try SynqSGN.openFrame(key:self.key,callID:self.callID.uuidString,frame:Data(json)),
-                              let value=try JSONSerialization.jsonObject(with:clear) as? [String:Any],
+                        let clear=try SynqSGN.openFrame(key:self.key,callID:self.callID.uuidString,frame:Data(json))
+                        guard let value=try JSONSerialization.jsonObject(with:clear) as? [String:Any],
                               value["callId"] as? String==self.callID.uuidString,
                               let stream=value["stream"] as? String,
                               let first=(value["firstMissing"] as? NSNumber)?.uint32Value,
