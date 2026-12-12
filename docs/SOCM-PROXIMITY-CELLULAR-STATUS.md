@@ -28,7 +28,7 @@ These are direct TCP path primitives for a peer endpoint that is already known a
 
 ## SOCM payload frames
 
-The local SOCM frame codec now reserves types 6, 7 and 8 for text messages, file chunks and image chunks on Android and iOS. The native helpers encrypt these payloads with the shared SGN AES-GCM frame primitive. One encrypted frame is limited to 60 KiB; applications must chunk larger files and reassemble them. These frame types are not a persistent offline mailbox.
+The local SOCM frame codec reserves types 6, 7 and 8 for text messages, file chunks and image chunks, and type 9 for the proximity handshake. Message and attachment payloads use the shared SGN AES-GCM frame primitive. One encrypted frame is limited to 60 KiB; applications must chunk larger files and reassemble them. These frame types are not a persistent offline mailbox.
 
 The new cellular TCP classes expose a direct socket/connection but are not yet wired into `SOCMOfflineCallSession` or a complete remote messaging session. The current native call session still attaches to the Bonjour/NSD local transport. Do not describe remote cellular calling, remote cellular message delivery, cross-platform interoperability, or offline store-and-forward as completed until those sessions, discovery, security handshake and device tests are implemented.
 
@@ -39,3 +39,54 @@ The Web SDK exports the shared geographic calculation. Browsers automatically us
 ## Resource use
 
 The direct cellular adapters are idle until explicitly connected. Proximity checks are on-demand, not polled continuously. Voice and encryption consume CPU while active; no implementation can promise zero CPU/RAM. The Paper plugin is separately designed with no idle polling, timers, media processing, or background workers.
+
+
+## Automatic discovery enforcement and cellular session APIs
+
+Both native transports now gate peer discovery on a proximity handshake:
+
+1. The host app obtains the user's foreground location and sets it before starting SOCM.
+2. The host configures `proximityKeyProvider` to return the 32-byte shared key for the discovered contact.
+3. When a peer is found, the transports exchange AES-GCM-encrypted coordinates using that contact key.
+4. Each side calculates the geographic distance. `onPeerFound` is emitted only after the peer passes the 15 km check. Out-of-range peers and peers with missing location/key are rejected. Normal call/message frames are blocked until approval.
+
+Android API outline:
+
+```kotlin
+val proximity = SOCMProximity(context)
+val transport = SOCMOfflineTransport(context, localPeerId)
+transport.setLocalProximityPoint(proximity) // requires foreground location permission + fresh cached fix
+transport.proximityKeyProvider = { peerId -> contactKeys[peerId] } // 32-byte shared key
+transport.start()
+```
+
+iOS API outline:
+
+```swift
+let proximity = SOCMProximity()
+proximity.onLocation = { point in
+    guard let point else { return }
+    try? transport.setLocalProximityPoint(point)
+}
+proximity.requestPermission()
+proximity.requestCurrentPoint()
+transport.proximityKeyProvider = { peerID in contactKeys[peerID] } // 32-byte shared key
+try transport.start()
+```
+
+Direct cellular session API:
+
+- Android: `SOCMOfflineTransport.connectCellularPeer(host, port, remotePeerId, policy, ...)`
+- iOS: `SOCMOfflineTransport.connectCellularPeer(host:port:peerID:policy:)`
+
+These attach the cellular TCP connection to the exact same SOCM frame transport used by `SOCMOfflineCallSession` and `SOCMOfflineMessagingSession`. Once the encrypted proximity handshake succeeds, call signalling/audio and encrypted text/file/image frames use that connection. The messaging session exposes `sendMessage`, `sendFileChunk` and `sendImageChunk`.
+
+The app must wait for `onPeerFound` before starting a call or sending a message. The Android `onConnected` callback means TCP connected, not that the proximity handshake passed.
+
+The app must supply the peer's existing 32-byte shared key through `proximityKeyProvider`; location coordinates are encrypted and are not sent in clear text. This exchange does not create a key agreement protocol or authenticate a peer identity on its own—the key must already be securely associated with that contact.
+
+### Remaining connectivity limits
+
+A cellular connection can be initiated only when the app already knows a reachable host and port for the peer. The transport does not discover a public IP, traverse carrier NAT, or create an inbound route through a carrier firewall. No hosted rendezvous/relay or WebRTC is used. Therefore this is a working direct cellular path for reachable endpoints, not guaranteed internet-wide calling.
+
+The Web SDK still cannot open arbitrary TCP sockets or force a cellular interface. Browser-to-native cellular SOCM remains unavailable without a browser-supported transport and a reachable peer path.
