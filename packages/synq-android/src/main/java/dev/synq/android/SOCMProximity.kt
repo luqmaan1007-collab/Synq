@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
-import android.os.Build
-import androidx.core.content.ContextCompat
 
 /** Consent-gated location measurement for SOCM's 15 km geographic policy. */
 public class SOCMProximity(context: Context, private val maxDistanceMeters: Float = 15_000f) {
@@ -16,8 +14,8 @@ public class SOCMProximity(context: Context, private val maxDistanceMeters: Floa
     public data class Point(val latitude: Double, val longitude: Double)
 
     public fun hasLocationPermission(): Boolean =
-        ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-        ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     /** Returns the best available cached position. The host app must request runtime location permission first. */
     @Suppress("MissingPermission", "DEPRECATION")
