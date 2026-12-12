@@ -72,6 +72,7 @@ public final class SOCMOfflineTransport {
 
     public func start() throws {
         guard listener == nil else { return }
+        guard localProximityPoint != nil, proximityKeyProvider != nil else { throw SOCMError.proximityUnavailable }
         let tcp = NWParameters.tcp
         let listener = try NWListener(using: tcp)
         let encodedID = Data(peerID.utf8).base64EncodedString()
