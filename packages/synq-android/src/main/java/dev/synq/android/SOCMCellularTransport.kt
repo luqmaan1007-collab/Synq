@@ -260,6 +260,7 @@ public class SOCMCellularCallSession(
 ) {
     private lateinit var audio: SynqEncryptedSNC
     @Volatile private var active = false
+    private lateinit var frameSubscription: AutoCloseable
 
     init {
         audio = SynqEncryptedSNC(context, { opus, timestamp ->
@@ -268,7 +269,7 @@ public class SOCMCellularCallSession(
                 transport.send(SOCMCellularTransport.TYPE_AUDIO, peerId, callId, payload)
             } catch (t: Throwable) { onError(t) }
         }, onError)
-        transport.onFrame = { frame ->
+        frameSubscription = transport.addFrameListener { frame ->
             if (frame.from == peerId && frame.id == callId) try {
                 when (frame.type) {
                     SOCMCellularTransport.TYPE_INVITE -> onIncomingCall()
@@ -291,5 +292,5 @@ public class SOCMCellularCallSession(
     public fun reject() { transport.send(SOCMCellularTransport.TYPE_REJECT, peerId, callId, ByteArray(0)); finish() }
     public fun end() { runCatching { transport.send(SOCMCellularTransport.TYPE_END, peerId, callId, ByteArray(0)) }; finish() }
     private fun startAudio() { if (active) return; audio.start(); active = true }
-    private fun finish() { active = false; audio.stop(); onEnded() }
+    private fun finish() { active = false; audio.stop(); if (::frameSubscription.isInitialized) frameSubscription.close(); onEnded() }
 }
