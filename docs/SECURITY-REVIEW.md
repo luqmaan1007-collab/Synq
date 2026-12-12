@@ -1,26 +1,23 @@
-# Independent security review — Synq 4.10.0
+# Synq security review status
 
-**Status: NOT AUDITED.** This document is a hand-off checklist, not a certificate or a claim that an independent review occurred. An independent auditor must be an external qualified security team with no role in implementing this code.
+This document describes the current review scope; it is not a security certification.
 
-## Required scope
+## Implemented security controls
 
-1. SGN/2 identity enrolment, signature verification, transcript binding, key confirmation, rotation, revocation and forward-secrecy claims.
-2. AEAD nonce uniqueness, replay protection, sequence wrap, key separation, attachment key wrapping and metadata leakage.
-3. ODC/1 authentication, UDP source validation, relay authorization, abuse/rate limits and denial-of-service resistance.
-4. ONX authentication, authorization, durable queue isolation, attachment ACLs, expiry and regional routing.
-5. SMD/1 fragment parsing, allocation bounds, reassembly expiry, duplicate handling, retransmission cache and feedback spoofing.
-6. WebSocket origin/authentication policy, TLS configuration, browser permission handling and XSS/content injection risks.
-7. Android Keystore/iOS Keychain integration, memory lifetime, logs, crash reports and secret erasure.
-8. Dependency inventory, build provenance, SBOM, reproducible builds and update/signing process.
+- SGN provides X25519/HKDF-SHA256 session key derivation and AES-256-GCM authenticated encryption.
+- VoidMesh validates frame structure, version, peer-ID lengths, payload bounds and expected sender/recipient.
+- TextMesh seals messages and acknowledgements and bounds pending delivery state.
+- Native SOCM adapters bound frame size, fragment count, concurrent reassemblies and reassembly lifetime.
+- Browser VoidMesh uses AES-GCM through WebCrypto and requires an application-authenticated CryptoKey.
 
-## Evidence to request
+## Required before production
 
-- Written threat model and protocol state diagrams.
-- Independent source review and cryptographic protocol review.
-- Fuzzing results for ODC/SMD/ONX parsers and attachment endpoints.
-- Penetration-test report with severity, exploitability and remediation verification.
-- Cross-platform test vectors for all handshake, encryption, fragmentation and replay cases.
+- Independently review identity verification, key agreement, key rotation and contact recovery.
+- Add a complete cross-platform replay window and formal sequence-number handling.
+- Fuzz all TypeScript/Kotlin/Swift parsers and fragment reassembly code.
+- Validate denial-of-service resistance, malformed-frame handling and memory limits.
+- Test Android↔iOS↔Web interoperability on physical devices and restrictive networks.
+- Review permission prompts, background behavior, battery use and data retention.
+- Complete an independent penetration test and cryptographic review.
 
-## Release decision
-
-Do not label Synq production-secure or launch a public calling service until the external report is received, critical/high findings are fixed, and the auditor verifies the fixes. This repository cannot perform or attest to an independent audit itself.
+Local discovery, proximity approval and a successful socket connection are not proof of peer identity. A direct link is not guaranteed to work through NAT, carrier-grade NAT or firewalls.

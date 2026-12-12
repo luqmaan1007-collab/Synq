@@ -1,21 +1,23 @@
-# Synq protocol 1
+# Synq protocol overview
 
-## Identity and enrollment
+## VoidMesh v1
 
-A device identifier is an opaque public identifier. ONX enrollment issues a random bearer token. Keep enrollment secrets server-side. The current native clients authenticate transport requests with the issued device token; native SGN key agreement and signed-envelope verification still require full integration before production.
+VMSH frames use network byte order and contain: magic (4 bytes), version (1), frame type (1), sequence (4), sender ID length (2), recipient ID length (2), payload length (4), UTF-8 sender/recipient IDs and payload. The payload maximum is 2 MiB. Frame types are hello, message, ack, call-offer, call-answer, hangup and media.
 
-## ONX message envelope
+All application payloads are sealed with an authenticated encryption key established and verified by the host application. The session checks sender and recipient identities and maintains a bounded retry queue for messages.
 
-`v,id,from,to,kind,createdAt,expiresAt,hops,maxHops,payload`. ONX accepts v1 envelopes, queues them durably on the single-node JSON store, returns pending messages to authenticated polling clients, and retains them until explicit acknowledgement or expiry. Web clients use ONX HTTPS; Android and iOS use the same HTTP envelope contract.
+## TextMesh
 
-## ODC voice datagrams
+TextMesh uses encrypted message envelopes with message IDs and acknowledgements. The TypeScript and native SOCM implementations expose bounded pending queues and explicit retry. Durable offline storage is not included; an application may supply its own encrypted store.
 
-Native Android and iOS clients use ODC/1 over UDP. ODC defines binary framing, addressing, sequence numbers, call IDs, bounded payloads and HMAC-SHA256 authentication. The ONX relay verifies sender authentication and re-signs the forwarded datagram with the recipient's device credential. UDP is the carrier, not the protocol. Browser clients do not have a general-purpose raw UDP API and use ONX HTTPS for messaging.
+## VideoMesh
 
-## Region policy
+VideoMesh defines call offer/answer/hangup state and media frame routing. Opus/H.264 capture and playout are supplied by the platform media engine. Feedback uses a bounded control payload for NACK and picture-loss/keyframe requests.
 
-The launch country allowlist includes all countries in Africa, Asia and Europe, with transcontinental countries listed in both relevant regions. North America and Oceania remain future regions. This is policy data only: real availability depends on deployed ONX infrastructure, network reachability, and applicable local requirements.
+## Native SOCM transport envelope
 
-## Production gates
+Android/iOS SOCM adapters carry complete VMSH frames over the existing direct TCP peer connection. They split frames into bounded records and reassemble them with transfer-size, fragment-count, concurrency and expiry limits. SOCM discovery and proximity approval remain transport policy, not cryptographic identity verification.
 
-Before production, complete native SGN end-to-end session establishment and key rotation; use a production voice codec; implement jitter buffering, packet-loss concealment, congestion control, reconnects and call authorization; add server-side rate limits, abuse controls, clustered durable storage, regional deployment, monitoring, push delivery, penetration testing, load testing and independent security review. ODC HMAC authenticates packets but does not encrypt voice payloads.
+## Browser transport
+
+The browser WebSocket adapter connects to a compatible reachable WebSocket peer endpoint and transfers binary VMSH frames. Browsers cannot listen on arbitrary TCP/UDP sockets; this adapter does not provide a native server, relay or NAT traversal.
