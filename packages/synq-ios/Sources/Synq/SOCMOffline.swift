@@ -194,7 +194,7 @@ public final class SOCMOfflineTransport {
 
 /// Offline, end-to-end encrypted Opus voice call over SOCM's local peer connection.
 public final class SOCMOfflineCallSession {
-    public let callID: UUID
+    public private(set) var callID: UUID?
     public var onIncomingCall: (() -> Void)?
     public var onEnded: (() -> Void)?
     public var onError: ((Error) -> Void)?
@@ -247,7 +247,6 @@ public final class SOCMOfflineCallSession {
     public func end() { try? transport.send(type: SOCMOfflineTransport.end, to: peerID, callID: currentCallID()); finish() }
     private func startAudio() throws { guard !active else { return }; try audio?.start(); active = true }
     private func finish() {
-        guard active else { key.resetBytes(in: 0..<key.count); onEnded?(); return }
         active = false; audio?.stop(); audio = nil; key.resetBytes(in: 0..<key.count); onEnded?()
     }
     private func appendTimestamp(_ value: UInt64, to data: inout Data) {
