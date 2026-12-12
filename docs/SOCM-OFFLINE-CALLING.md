@@ -28,7 +28,7 @@ TCP stream records use a four-byte unsigned big-endian length prefix followed by
 |---:|---:|---|
 | 0 | 4 | ASCII magic `SOCM` |
 | 4 | 1 | Version (`1`) |
-| 5 | 1 | Type: INVITE=1, ACCEPT=2, REJECT=3, END=4, AUDIO=5 |
+| 5 | 1 | Type: INVITE=1, ACCEPT=2, REJECT=3, END=4, AUDIO=5, MESSAGE=6, FILE=7, IMAGE=8, PROXIMITY=9, VOIDMESH=10 |
 | 6 | 2 | Reserved; must be zero |
 | 8 | 8 | Sequence number |
 | 16 | 1 | Sender ID byte length (1–64) |
@@ -104,3 +104,7 @@ call.end()
 Audio packets are sealed with SGN AES-256-GCM using the call UUID as authenticated context. The caller must establish and authenticate the same 32-byte session key with the intended peer before starting a call. SOCM discovery names are not proof of identity; do not trust a discovered peer solely because it appears nearby.
 
 The prototype currently supports one active peer connection per peer identity and one call handler per transport instance. The VoidMeshSOCMAdapter now segments/reassembles VMSH frames over SOCM records (up to 2 MiB per VMSH frame). It does not add internet rendezvous, NAT traversal, background incoming-call delivery, Bluetooth or Wi-Fi Direct. SOCM's offline call session remains audio-focused; VideoMesh call control and media routing are a separate layer and require a compatible platform engine and transport. Device-level Opus availability varies. Validate on real Android and iOS hardware before release.
+
+## VoidMesh transport bridge
+
+SOCM record type 10 carries bounded VoidMesh fragments. Android and iOS `VoidMeshSOCMAdapter` split VMSH frames into 48 KiB chunks, validate transfer IDs/counts/total lengths, limit concurrent reassemblies and expire incomplete transfers. The complete VMSH frame can carry up to 2 MiB of payload. SOCM's outer record remains capped at 60 KiB.
