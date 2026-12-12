@@ -13,6 +13,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
@@ -24,6 +25,9 @@ import kotlin.concurrent.thread
 public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     public data class Frame(val type: Int, val sequence: Long, val from: String, val to: String, val callId: String, val payload: ByteArray)
     public var onFrame: ((Frame) -> Unit)? = null
+    private val frameListeners = CopyOnWriteArrayList<(Frame) -> Unit>()
+    public fun addFrameListener(listener: (Frame) -> Unit): AutoCloseable { frameListeners.add(listener); return AutoCloseable { frameListeners.remove(listener) } }
+    private fun emitFrame(frame: Frame) { onFrame?.invoke(frame); frameListeners.forEach { listener -> runCatching { listener(frame) }.onFailure { onError?.invoke(it) } } }
     public var onPeerFound: ((String) -> Unit)? = null
     public var onError: ((Throwable) -> Unit)? = null
     private val app = context.applicationContext
@@ -108,7 +112,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
                 val frame = decode(body)
                 if (frame.to != peerId) continue
                 if (key == null) { key = frame.from; attachIncomingSocket(frame.from, socket) }
-                if (frame.from == key) onFrame?.invoke(frame)
+                if (frame.from == key) emitFrame(frame)
             }
         } catch (t: Throwable) { if (running.get() && t !is java.net.SocketException) onError?.invoke(t) }
         finally { if (key != null) { peers.remove(key, socket); writers.remove(key) }; runCatching { socket.close() } }
@@ -198,7 +202,7 @@ public class SOCMOfflineCallSession(
                 transport.send(SOCMOfflineTransport.TYPE_AUDIO, peerId, id, sealed)
             } catch (t: Throwable) { onError(t) }
         }, onError)
-        transport.onFrame = { frame ->
+        transport.addFrameListener { frame ->
             if (frame.from == peerId) {
                 try {
                     if (frame.type == SOCMOfflineTransport.TYPE_INVITE && activeCallId == null) activeCallId = frame.callId
