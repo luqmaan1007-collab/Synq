@@ -64,18 +64,13 @@ Example using Kotlin coroutines:
 
 ```kotlin
 import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
+import android.app.Activity
 import dev.synq.android.SynqOnxMessaging
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
     // Obtain these values securely from your backend.
     private val onxBaseUrl = "https://onx.example.com"
     private val deviceId = "synq:android-device-123"
-    private val deviceToken = BuildConfig.SYNQ_DEVICE_TOKEN
+    private val deviceToken = "<DEVICE_TOKEN_FROM_YOUR_BACKEND>" // Load securely in a real app
 
     private lateinit var onx: SynqOnxMessaging
 
@@ -88,35 +83,33 @@ class MainActivity : AppCompatActivity() {
             token = deviceToken
         )
 
-        lifecycleScope.launch {
+        Thread {
             try {
-                withContext(Dispatchers.IO) {
-                    // Send to the recipient's enrolled device ID.
-                    onx.sendMessage(
-                        to = "synq:recipient-device-id",
-                        text = "Hello from Android"
-                    )
+                // Send to the recipient's enrolled device ID.
+                onx.sendMessage(
+                    to = "synq:recipient-device-id",
+                    text = "Hello from Android"
+                )
 
-                    // Poll once for messages waiting for this device.
-                    val messages = onx.pollOnce()
+                // Poll once for messages waiting for this device.
+                val messages = onx.pollOnce()
 
-                    // Process/store messages before acknowledging them.
-                    messages.forEach { message ->
-                        android.util.Log.d(
-                            "Synq",
-                            "Received ONX envelope: ${message.optString("id")}"
-                        )
-                    }
-
-                    onx.acknowledge(
-                        messages.map { it.optString("id") }
-                            .filter { it.isNotBlank() }
+                // Process/store messages before acknowledging them.
+                messages.forEach { message ->
+                    android.util.Log.d(
+                        "Synq",
+                        "Received ONX envelope: ${message.optString("id")}"
                     )
                 }
+
+                onx.acknowledge(
+                    messages.map { it.optString("id") }
+                        .filter { it.isNotBlank() }
+                )
             } catch (error: Exception) {
                 android.util.Log.e("Synq", "ONX request failed", error)
             }
-        }
+        }.start()
     }
 }
 ```
