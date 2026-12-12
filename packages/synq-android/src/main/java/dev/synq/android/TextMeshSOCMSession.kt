@@ -15,6 +15,8 @@ class TextMeshSOCMSession(
     private val key=sessionKey.copyOf()
     private val sequence=AtomicLong(1)
     private val pending=LinkedHashMap<String,ByteArray>()
+    private val ackCache=LinkedHashMap<String,ByteArray>()
+    private val processing=HashSet<String>()
     var onMessage: ((String,String)->Unit)? = null
     var onError: ((Throwable)->Unit)? = null
     init {
@@ -42,13 +44,20 @@ class TextMeshSOCMSession(
             "message" -> {
                 val value=JSONObject(String(SynqSGN.openFrame(key,MESSAGE_CONTEXT,frame.payload),StandardCharsets.UTF_8))
                 val id=value.getString("id");val text=value.getString("text")
-                onMessage?.invoke(text,id)
-                val ack=SynqSGN.sealFrame(key,MESSAGE_CONTEXT,JSONObject().put("id",id).toString().toByteArray(StandardCharsets.UTF_8))
-                adapter.send(VoidMeshFrameCodec.encode(VoidMeshFrame("ack",sequence.getAndIncrement() and 0xffffffffL,localPeerId,remotePeerId,ack)))
+                val cached=synchronized(this){ackCache[id]?.copyOf()}
+                if(cached!=null){adapter.send(cached);return}
+                if(!synchronized(this){processing.add(id)})return
+                try {
+                    onMessage?.invoke(text,id)
+                    val ack=SynqSGN.sealFrame(key,MESSAGE_CONTEXT,JSONObject().put("id",id).toString().toByteArray(StandardCharsets.UTF_8))
+                    val ackFrame=VoidMeshFrameCodec.encode(VoidMeshFrame("ack",sequence.getAndIncrement() and 0xffffffffL,localPeerId,remotePeerId,ack))
+                    synchronized(this){ackCache[id]=ackFrame;while(ackCache.size>512)ackCache.remove(ackCache.keys.first())}
+                    adapter.send(ackFrame)
+                } finally { synchronized(this){processing.remove(id)} }
             }
         }
     }
-    @Synchronized override fun close(){adapter.close();pending.clear();key.fill(0);onMessage=null;onError=null}
+    @Synchronized override fun close(){adapter.close();pending.clear();ackCache.clear();processing.clear();key.fill(0);onMessage=null;onError=null}
     companion object {
         private const val MAX_PENDING=128
         private const val MESSAGE_CONTEXT="00000000-0000-4000-8000-000000000001"

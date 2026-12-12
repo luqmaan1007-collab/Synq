@@ -39,7 +39,7 @@ export interface VoidMeshCipher{seal(plaintext:Uint8Array,context:string):Promis
 export type VoidMeshReceivedFrame={type:'call-offer'|'call-answer'|'hangup'|'media';payload:Uint8Array;sequence:number;sender:string};
 export type VoidMeshSessionOptions={localPeerId:string;link:VoidMeshDirectLink;cipher:VoidMeshCipher;onMessage?:(text:string,id:string)=>void|Promise<void>;onFrame?:(frame:VoidMeshReceivedFrame)=>void|Promise<void>;onError?:(error:Error)=>void;maxQueue?:number;};
 export class VoidMeshSession{
- private sequence=0;private pending=new Map<string,Uint8Array>();private mediaCache=new Map<string,Uint8Array>();private listeners=new Set<(frame:VoidMeshReceivedFrame)=>void|Promise<void>>();private closed=false;private readonly maxQueue:number;private unsubscribe?:()=>void;
+ private sequence=0;private pending=new Map<string,Uint8Array>();private mediaCache=new Map<string,Uint8Array>();private listeners=new Set<(frame:VoidMeshReceivedFrame)=>void|Promise<void>>();private seenSequences=new Set<number>();private ackCache=new Map<string,Uint8Array>();private processingMessages=new Set<string>();private closed=false;private readonly maxQueue:number;private unsubscribe?:()=>void;
  constructor(private options:VoidMeshSessionOptions){
   if(!options.localPeerId||!options.link.peerId||options.localPeerId===options.link.peerId)throw new Error('Distinct local and remote peer IDs are required');
   if(!options.link.connected)throw new Error('VoidMesh requires an established direct peer link');
@@ -65,21 +65,35 @@ export class VoidMeshSession{
  async receive(bytes:Uint8Array):Promise<void>{
   this.assertOpen();const frame=decodeVoidMeshFrame(bytes);
   if(frame.sender!==this.options.link.peerId||frame.recipient!==this.options.localPeerId)throw new Error('VoidMesh peer identity mismatch');
-  if(frame.type==='ack'){const clear=await this.options.cipher.open(frame.payload,this.context('ack',frame.sender,frame.recipient));const value=JSON.parse(decoder.decode(clear)) as{id?:unknown};if(typeof value.id==='string')this.pending.delete(value.id);return;}
+  if(frame.type==='ack'){
+   if(this.rememberSequence(frame.sequence))return;
+   const clear=await this.options.cipher.open(frame.payload,this.context('ack',frame.sender,frame.recipient));const value=JSON.parse(decoder.decode(clear)) as{id?:unknown};if(typeof value.id==='string')this.pending.delete(value.id);return;
+  }
   if(frame.type==='message'){
    const clear=await this.options.cipher.open(frame.payload,this.context('message',frame.sender,frame.recipient));const value=JSON.parse(decoder.decode(clear)) as{id?:unknown;text?:unknown};
    if(typeof value.id!=='string'||typeof value.text!=='string')throw new Error('Invalid TextMesh message payload');
-   await this.options.onMessage?.(value.text,value.id);const ack=await this.encode('ack',encoder.encode(JSON.stringify({id:value.id})));await this.options.link.send(ack);return;
+   const cachedAck=this.ackCache.get(value.id);if(cachedAck){await this.options.link.send(cachedAck);return;}
+   if(this.processingMessages.has(value.id))return;
+   this.processingMessages.add(value.id);
+   try {
+    await this.options.onMessage?.(value.text,value.id);
+    const ack=await this.encode('ack',encoder.encode(JSON.stringify({id:value.id})));
+    this.ackCache.set(value.id,ack);while(this.ackCache.size>512)this.ackCache.delete(this.ackCache.keys().next().value!);
+    this.rememberSequence(frame.sequence);await this.options.link.send(ack);
+   } finally { this.processingMessages.delete(value.id); }
+   return;
   }
-  if(frame.type==='hello')return;
+  if(frame.type==='hello'){if(this.rememberSequence(frame.sequence))return;return;}
+  if(this.rememberSequence(frame.sequence))return;
   const clear=await this.options.cipher.open(frame.payload,this.context(frame.type,frame.sender,frame.recipient));
   const event:VoidMeshReceivedFrame={type:frame.type as VoidMeshReceivedFrame['type'],payload:clear,sequence:frame.sequence,sender:frame.sender};
   await this.options.onFrame?.(event);for(const listener of this.listeners)await listener(event);
  }
- async close():Promise<void>{if(this.closed)return;this.closed=true;this.unsubscribe?.();this.pending.clear();this.mediaCache.clear();this.listeners.clear();await this.options.link.close();}
+ async close():Promise<void>{if(this.closed)return;this.closed=true;this.unsubscribe?.();this.pending.clear();this.mediaCache.clear();this.listeners.clear();this.seenSequences.clear();this.ackCache.clear();this.processingMessages.clear();await this.options.link.close();}
  private async sendPayload(type:VoidMeshFrameType,payload:Uint8Array):Promise<void>{const frame=await this.encode(type,payload);await this.options.link.send(frame);}
  private async encode(type:VoidMeshFrameType,payload:Uint8Array):Promise<Uint8Array>{this.assertOpen();const encrypted=await this.options.cipher.seal(payload,this.context(type,this.options.localPeerId,this.options.link.peerId));return encodeVoidMeshFrame({version:1,type,sequence:this.sequence++>>>0,sender:this.options.localPeerId,recipient:this.options.link.peerId,payload:encrypted});}
  private context(kind:string,sender:string,recipient:string){return'voidmesh/1|'+kind+'|'+sender+'|'+recipient;}
+ private rememberSequence(sequence:number):boolean{if(this.seenSequences.has(sequence))return true;this.seenSequences.add(sequence);while(this.seenSequences.size>4096)this.seenSequences.delete(this.seenSequences.values().next().value!);return false;}
  private report(error:unknown){this.options.onError?.(error instanceof Error?error:new Error(String(error)));}
  private assertOpen(){if(this.closed||!this.options.link.connected)throw new Error('VoidMesh direct link is not connected');}
 }

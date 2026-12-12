@@ -49,6 +49,7 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
     private let remotePeerID: String
     private let callID: UUID
     private var sequence: UInt32 = 1
+    private var receivedSequences = Set<UInt32>()
     private let lock=NSLock()
     public init(adapter:VoidMeshSOCMAdapter,localPeerID:String,remotePeerID:String,callID:UUID){self.adapter=adapter;self.localPeerID=localPeerID;self.remotePeerID=remotePeerID;self.callID=callID}
     public func start() throws {
@@ -56,7 +57,7 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
             guard let self else{return}
             do {
                 let frame=try VoidMeshFrameCodec.decode(bytes)
-                guard frame.sender==self.remotePeerID,frame.recipient==self.localPeerID else{return}
+                guard frame.sender==self.remotePeerID,frame.recipient==self.localPeerID,self.rememberSequence(frame.sequence) else{return}
                 switch frame.type {
                 case .media:
                     if frame.payload.starts(with:Self.qosMagic) {
@@ -98,6 +99,7 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
         try send(type:.media,payload:payload)
     }
     public func stop(){adapter.close();onEncryptedFrame=nil;onMediaFeedback=nil;onSignal=nil}
+    private func rememberSequence(_ value:UInt32)->Bool { lock.lock();defer{lock.unlock()};if receivedSequences.contains(value){return false};receivedSequences.insert(value);if receivedSequences.count>4096,let oldest=receivedSequences.first{receivedSequences.remove(oldest)};return true }
     private func send(type:VoidMeshFrameType,payload:Data)throws {
         lock.lock();let seq=sequence;sequence &+= 1;lock.unlock()
         let frame=VoidMeshFrame(type:type,sequence:seq,sender:localPeerID,recipient:remotePeerID,payload:payload)
