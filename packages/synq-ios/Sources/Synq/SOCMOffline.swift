@@ -25,6 +25,7 @@ public final class SOCMOfflineTransport {
     public static let proximity: UInt8 = 9
     public var onFrame: ((Frame) -> Void)?
     public var onPeerFound: ((String) -> Void)?
+    public var onListeningPort: ((UInt16) -> Void)?
     public var onError: ((Error) -> Void)?
     /// Return the 32-byte shared contact key for the peer; coordinates are never sent in clear text.
     public var proximityKeyProvider: ((String) -> Data?)?
@@ -80,7 +81,11 @@ public final class SOCMOfflineTransport {
         listener.service = NWListener.Service(name: "socm-" + encodedID, type: "_synq-socm._tcp")
         listener.newConnectionHandler = { [weak self] connection in self?.attach(connection, peer: nil) }
         listener.stateUpdateHandler = { [weak self] state in
-            if case .failed(let error) = state { self?.onError?(error) }
+            switch state {
+            case .ready: if let port = listener.port?.rawValue { self?.onListeningPort?(port) }
+            case .failed(let error): self?.onError?(error)
+            default: break
+            }
         }
         self.listener = listener
         listener.start(queue: queue)
