@@ -31,7 +31,7 @@ public final class SynqOpusCodec {
     public func encode(_ pcm: AVAudioPCMBuffer, timestampUs: UInt64) throws {
         guard let encoder else { throw CodecError.closed }
         let packetSize = max(1275, Int(opusFormat.streamDescription.pointee.mBytesPerPacket))
-        let output = AVAudioCompressedBuffer(format: opusFormat, packetCapacity: 4, maximumPacketSize: UInt32(packetSize))
+        let output = AVAudioCompressedBuffer(format: opusFormat, packetCapacity: 4, maximumPacketSize: packetSize)
         var supplied = false; var conversionError: NSError?
         let status = encoder.convert(to: output, error: &conversionError) { _, inputStatus in
             if supplied { inputStatus.pointee = .noDataNow; return nil }
@@ -43,7 +43,7 @@ public final class SynqOpusCodec {
 
     public func decode(_ packet: Data, timestampUs: UInt64) throws {
         guard let decoder else { throw CodecError.closed }
-        let input = AVAudioCompressedBuffer(format: opusFormat, packetCapacity: 1, maximumPacketSize: UInt32(max(packet.count, 1275)))
+        let input = AVAudioCompressedBuffer(format: opusFormat, packetCapacity: 1, maximumPacketSize: max(packet.count, 1275))
         packet.copyBytes(to: input.data.assumingMemoryBound(to: UInt8.self), count: packet.count)
         input.byteLength = UInt32(packet.count); input.packetCount = 1
         let capacity = AVAudioFrameCount(1920)

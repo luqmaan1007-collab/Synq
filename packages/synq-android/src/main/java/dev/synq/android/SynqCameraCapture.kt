@@ -37,20 +37,23 @@ class SynqCameraCapture(private val context: Context, private val width: Int, pr
             } finally { image.close() }
         }, handler) }
         manager.openCamera(id, object : CameraDevice.StateCallback() {
-            override fun onOpened(device: CameraDevice) { camera = device; createSession(device) }
+            override fun onOpened(device: CameraDevice) { camera = device; createSession(device, manager, id) }
             override fun onDisconnected(device: CameraDevice) { device.close(); camera = null; stop() }
             override fun onError(device: CameraDevice, error: Int) { device.close(); camera = null; stop() }
         }, handler)
         running = true
     }
-    private fun createSession(device: CameraDevice) {
+    private fun createSession(device: CameraDevice, manager: CameraManager, cameraId: String) {
         val surface: Surface = reader!!.surface
         device.createCaptureSession(listOf(surface), object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(value: CameraCaptureSession) {
                 session = value
-                val characteristics = manager.getCameraCharacteristics(id)
-                val ranges = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
-                val selected = ranges.minByOrNull { range -> kotlin.math.abs(range.lower - targetFps) + kotlin.math.abs(range.upper - targetFps) } ?: android.util.Range(15, 30)
+                val characteristics = manager.getCameraCharacteristics(cameraId)
+                val ranges: Array<android.util.Range<Int>> =
+                    characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: emptyArray()
+                val selected: android.util.Range<Int> = ranges.minByOrNull { range: android.util.Range<Int> ->
+                    kotlin.math.abs(range.lower - targetFps) + kotlin.math.abs(range.upper - targetFps)
+                } ?: android.util.Range(15, 30)
                 val request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(surface); set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO); set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selected) }.build()
                 value.setRepeatingRequest(request, null, handler)
             }

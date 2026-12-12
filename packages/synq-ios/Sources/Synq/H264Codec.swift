@@ -72,7 +72,7 @@ public final class SynqH264Codec {
             formatDescription = desc
         } }
         guard let formatDescription else { throw CodecError.invalidParameterSets }
-        let callback = VTDecompressionOutputCallbackRecord(decompressionOutputCallback: { refcon, _, status, _, image, pts, _ in
+        var callback = VTDecompressionOutputCallbackRecord(decompressionOutputCallback: { refcon, _, status, _, image, pts, _ in
             guard status == noErr, let image, let refcon else { return }
             let owner = Unmanaged<SynqH264Codec>.fromOpaque(refcon).takeUnretainedValue()
             owner.onDecoded?(image, Int64(CMTimeGetSeconds(pts) * 1_000_000))
@@ -99,7 +99,7 @@ public final class SynqH264Codec {
 
     public func decode(_ sample: CMSampleBuffer) throws {
         guard let decompression else { throw CodecError.decoderUnavailable }
-        let status = VTDecompressionSessionDecodeFrame(decompression, sampleBuffer: sample, flags: [.enableAsynchronousDecompression], frameRefcon: nil, infoFlagsOut: nil)
+        let status = VTDecompressionSessionDecodeFrame(decompression, sampleBuffer: sample, flags: [], frameRefcon: nil, infoFlagsOut: nil)
         if status != noErr { throw CodecError.decodeFailed }
     }
     public func close() { if let compression { VTCompressionSessionCompleteFrames(compression, untilPresentationTimeStamp: .invalid); VTCompressionSessionInvalidate(compression) }; if let decompression { VTDecompressionSessionInvalidate(decompression) }; compression = nil; decompression = nil }
