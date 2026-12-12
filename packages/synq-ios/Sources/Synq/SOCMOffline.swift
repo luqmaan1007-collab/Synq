@@ -19,6 +19,9 @@ public final class SOCMOfflineTransport {
     public static let reject: UInt8 = 3
     public static let end: UInt8 = 4
     public static let audio: UInt8 = 5
+    public static let message: UInt8 = 6
+    public static let file: UInt8 = 7
+    public static let image: UInt8 = 8
     public var onFrame: ((Frame) -> Void)?
     public var onPeerFound: ((String) -> Void)?
     public var onError: ((Error) -> Void)?
@@ -76,7 +79,7 @@ public final class SOCMOfflineTransport {
     }
 
     public func send(type: UInt8, to: String, callID: UUID, payload: Data = Data()) throws {
-        guard (Self.invite...Self.audio).contains(type), payload.count <= maxPayload else { throw SOCMError.invalidFrame }
+        guard (Self.invite...Self.image).contains(type), payload.count <= maxPayload else { throw SOCMError.invalidFrame }
         guard let connection = connections[to] else { throw SOCMError.peerNotConnected }
         let body = try encode(Frame(type: type, sequence: sequence, from: peerID, to: to, callID: callID, payload: payload))
         sequence &+= 1
@@ -86,6 +89,18 @@ public final class SOCMOfflineTransport {
         connection.send(content: packet, completion: .contentProcessed { [weak self] error in
             if let error { self?.onError?(error) }
         })
+    }
+
+    /// Send a bounded UTF-8 message over an already-connected SOCM peer path.
+    public func sendMessage(_ text: String, to peer: String) throws {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw SOCMError.invalidFrame }
+        try send(type: Self.message, to: peer, callID: UUID(), payload: Data(text.utf8))
+    }
+
+    /// Send one file/image chunk. Callers must chunk assets larger than 60 KiB.
+    public func sendAttachment(_ data: Data, to peer: String, isImage: Bool) throws {
+        guard !data.isEmpty, data.count <= maxPayload else { throw SOCMError.invalidFrame }
+        try send(type: isImage ? Self.image : Self.file, to: peer, callID: UUID(), payload: data)
     }
 
     private func attach(_ connection: NWConnection, peer: String?) {
@@ -147,7 +162,7 @@ public final class SOCMOfflineTransport {
     private func decode(_ data: Data) throws -> Frame {
         guard data.count >= headerBytes, Array(data.prefix(4)) == [83,79,67,77], data[4] == 1 else { throw SOCMError.invalidFrame }
         let type = data[5]
-        guard (Self.invite...Self.audio).contains(type), data[6] == 0, data[7] == 0 else { throw SOCMError.invalidFrame }
+        guard (Self.invite...Self.image).contains(type), data[6] == 0, data[7] == 0 else { throw SOCMError.invalidFrame }
         let seq = Self.readUInt64(data, at: 8)
         let fromLength = Int(data[16]), toLength = Int(data[17]), payloadLength = Int(Self.readUInt32(data, at: 18))
         guard (1...64).contains(fromLength), (1...64).contains(toLength), payloadLength <= maxPayload,
