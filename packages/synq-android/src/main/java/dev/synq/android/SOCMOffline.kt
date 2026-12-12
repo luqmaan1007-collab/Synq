@@ -13,6 +13,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.Cipher
@@ -36,6 +37,35 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     private var registration: NsdManager.RegistrationListener? = null
     private var discovery: NsdManager.DiscoveryListener? = null
     private val sequence = java.util.concurrent.atomic.AtomicLong(1)
+    private val approvedPeers = ConcurrentHashMap.newKeySet<String>()
+    private val proximityHelloSent = ConcurrentHashMap.newKeySet<String>()
+    private val frameListeners = CopyOnWriteArrayList<(Frame) -> Unit>()
+    private val cellularPaths = ConcurrentHashMap<String, SOCMCellularTransport>()
+    @Volatile private var localProximityPoint: SOCMProximity.Point? = null
+    public val listeningPort: Int? get() = server?.localPort
+
+    /** Set a fresh, user-consented location before start(); discovery fails closed without it. */
+    public fun setLocalProximityPoint(point: SOCMProximity.Point) {
+        require(point.latitude.isFinite() && point.longitude.isFinite() && kotlin.math.abs(point.latitude) <= 90 && kotlin.math.abs(point.longitude) <= 180)
+        check(!running.get()) { "Set the local proximity point before starting SOCM" }
+        localProximityPoint = point
+    }
+
+    /** The host app must already have obtained location permission. */
+    public fun setLocalProximityPoint(proximity: SOCMProximity) {
+        val point = proximity.lastKnownPoint() ?: throw SecurityException("A fresh location permission and cached fix are required")
+        setLocalProximityPoint(point)
+    }
+
+    public fun addFrameListener(listener: (Frame) -> Unit): AutoCloseable {
+        frameListeners.add(listener)
+        return AutoCloseable { frameListeners.remove(listener) }
+    }
+
+    private fun dispatchFrame(frame: Frame) {
+        onFrame?.invoke(frame)
+        frameListeners.forEach { listener -> runCatching { listener(frame) }.onFailure { onError?.invoke(it) } }
+    }
 
     init { require(peerId.isNotBlank() && peerId.toByteArray().size <= 40) { "SOCM discovery IDs must be at most 40 UTF-8 bytes" } }
 
@@ -68,7 +98,6 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
                     override fun onServiceResolved(info: NsdServiceInfo) {
                         val remote = runCatching { String(java.util.Base64.getUrlDecoder().decode(info.serviceName.removePrefix("socm-")), Charsets.UTF_8) }.getOrNull() ?: return
                         if (remote.isBlank() || remote == peerId) return
-                        onPeerFound?.invoke(remote)
                         executor.execute {
                             try {
                                 val socket = Socket(info.host, info.port); socket.tcpNoDelay = true
@@ -95,6 +124,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
             writers[remote] = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
         }
         executor.execute { readLoop(socket, remote) }
+        if (remote != null) sendProximityHello(remote)
     }
 
     private fun readLoop(socket: Socket, knownPeer: String?) {
@@ -108,7 +138,13 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
                 val frame = decode(body)
                 if (frame.to != peerId) continue
                 if (key == null) { key = frame.from; attachIncomingSocket(frame.from, socket) }
-                if (frame.from == key) onFrame?.invoke(frame)
+                if (frame.from != key) continue
+                if (frame.type == TYPE_PROXIMITY) {
+                    if (!acceptProximityFrame(frame, socket)) break
+                    continue
+                }
+                if (key !in approvedPeers) { onError?.invoke(SecurityException("SOCM peer failed the 15 km proximity handshake")); break }
+                dispatchFrame(frame)
             }
         } catch (t: Throwable) { if (running.get() && t !is java.net.SocketException) onError?.invoke(t) }
         finally { if (key != null) { peers.remove(key, socket); writers.remove(key) }; runCatching { socket.close() } }
@@ -118,17 +154,58 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         val existing = peers.putIfAbsent(remote, socket)
         if (existing != null && existing !== socket) { runCatching { socket.close() }; return }
         writers.putIfAbsent(remote, DataOutputStream(BufferedOutputStream(socket.getOutputStream())))
-        onPeerFound?.invoke(remote)
+        if (proximityHelloSent.add(remote)) sendProximityHello(remote)
     }
 
     public fun send(type: Int, to: String, callId: String, payload: ByteArray = ByteArray(0)) {
-        require(type in TYPE_INVITE..TYPE_IMAGE && payload.size <= MAX_PAYLOAD)
+        require(type in TYPE_INVITE..TYPE_PROXIMITY && payload.size <= MAX_PAYLOAD)
+        if (type != TYPE_PROXIMITY) require(to in approvedPeers) { "SOCM peer has not passed the 15 km proximity check" }
         val socket = peers[to] ?: throw IllegalStateException("SOCM peer is not connected on the local network")
         val body = encode(Frame(type, sequence.getAndIncrement(), peerId, to, callId, payload))
         synchronized(socket) {
             val out = writers[to] ?: throw IllegalStateException("SOCM output is unavailable")
             out.writeInt(body.size); out.write(body); out.flush()
         }
+    }
+
+    private fun sendProximityHello(to: String) {
+        val point = localProximityPoint ?: run { onError?.invoke(SecurityException("Set a consented location before SOCM discovery")); return }
+        val payload = ByteBuffer.allocate(16).order(ByteOrder.BIG_ENDIAN).putDouble(point.latitude).putDouble(point.longitude).array()
+        runCatching { send(TYPE_PROXIMITY, to, UUID.randomUUID().toString(), payload) }.onFailure { onError?.invoke(it) }
+    }
+
+    private fun acceptProximityFrame(frame: Frame, socket: Socket): Boolean {
+        if (frame.payload.size != 16) return false
+        val local = localProximityPoint ?: return false
+        val b = ByteBuffer.wrap(frame.payload).order(ByteOrder.BIG_ENDIAN)
+        val remote = SOCMProximity.Point(b.double, b.double)
+        if (!SOCMProximity(app).isWithinRange(local, remote)) {
+            onError?.invoke(SecurityException("SOCM peer is outside the 15 km offline range"))
+            peers.remove(frame.from, socket); writers.remove(frame.from); runCatching { socket.close() }
+            return false
+        }
+        val firstApproval = approvedPeers.add(frame.from)
+        if (proximityHelloSent.add(frame.from)) sendProximityHello(frame.from)
+        if (firstApproval) onPeerFound?.invoke(frame.from)
+        return true
+    }
+
+    /** Attach a known, reachable remote endpoint to the same frame path used by calls and messages. */
+    public fun connectCellularPeer(host: String, port: Int, remotePeerId: String, policy: SOCMMobileDataPolicy, onConnected: (() -> Unit)? = null, onFailure: ((Throwable) -> Unit)? = null) {
+        require(running.get()) { "Start SOCM before connecting a peer" }
+        require(remotePeerId.isNotBlank() && host.isNotBlank() && port in 1..65535)
+        if (remotePeerId in peers) { onConnected?.invoke(); return }
+        val path = SOCMCellularTransport(app, policy)
+        val previous = cellularPaths.putIfAbsent(remotePeerId, path)
+        if (previous != null) { onFailure?.invoke(IllegalStateException("A cellular connection attempt already exists for this peer")); return }
+        path.connect(host, port, object : SOCMCellularTransport.Callback {
+            override fun onConnected(socket: Socket) {
+                attach(remotePeerId, socket)
+                onConnected?.invoke()
+            }
+            override fun onError(error: Throwable) { cellularPaths.remove(remotePeerId); path.close(); onFailure?.invoke(error) }
+            override fun onConsentRequired() { cellularPaths.remove(remotePeerId); path.close(); onFailure?.invoke(SecurityException("Cellular consent is required")) }
+        })
     }
 
     /** Send an authenticated encrypted text message to an already-connected SOCM peer. */
@@ -162,7 +239,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         runCatching { discovery?.let { nsd.stopServiceDiscovery(it) } }
         runCatching { registration?.let { nsd.unregisterService(it) } }
         runCatching { server?.close() }; peers.values.forEach { runCatching { it.close() } }
-        peers.clear(); writers.clear(); executor.shutdownNow()
+        peers.clear(); writers.clear(); approvedPeers.clear(); proximityHelloSent.clear(); cellularPaths.values.forEach { it.close() }; cellularPaths.clear(); executor.shutdownNow()
     }
 
     private fun encode(frame: Frame): ByteArray {
@@ -190,7 +267,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     }
 
     public companion object {
-        public const val TYPE_INVITE=1; public const val TYPE_ACCEPT=2; public const val TYPE_REJECT=3; public const val TYPE_END=4; public const val TYPE_AUDIO=5; public const val TYPE_MESSAGE=6; public const val TYPE_FILE=7; public const val TYPE_IMAGE=8
+        public const val TYPE_INVITE=1; public const val TYPE_ACCEPT=2; public const val TYPE_REJECT=3; public const val TYPE_END=4; public const val TYPE_AUDIO=5; public const val TYPE_MESSAGE=6; public const val TYPE_FILE=7; public const val TYPE_IMAGE=8; public const val TYPE_PROXIMITY=9
         private const val SERVICE_TYPE="_synq-socm._tcp."
         private const val HEADER=38
         private const val MIN_FRAME_BYTES=HEADER+2
