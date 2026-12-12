@@ -4,7 +4,7 @@ import Network
 /// Direct cellular TCP connection to a peer endpoint already known to the app.
 /// No relay, rendezvous server, WebRTC, STUN or TURN is provided by this class.
 public final class SOCMCellularTransport {
-    public enum TransportError: Error { case consentRequired, cellularDenied, alreadyConnected }
+    public enum TransportError: Error { case consentRequired, cellularDenied, alreadyConnected, invalidEndpoint }
     private let policy: SOCMMobileDataPolicy
     private let queue = DispatchQueue(label: "dev.synq.socm.cellular")
     private var connection: NWConnection?
@@ -22,9 +22,10 @@ public final class SOCMCellularTransport {
         case .ask: throw TransportError.consentRequired
         }
         guard connection == nil else { throw TransportError.alreadyConnected }
+        guard !host.isEmpty, port > 0, let nwPort = NWEndpoint.Port(rawValue: port) else { throw TransportError.invalidEndpoint }
         let parameters = policy.makeTCPParameters()
         parameters.requiredInterfaceType = .cellular
-        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!)
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: nwPort)
         let connection = NWConnection(to: endpoint, using: parameters)
         connection.stateUpdateHandler = { [weak self] state in
             self?.onState?(state)
