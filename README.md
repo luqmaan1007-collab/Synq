@@ -60,121 +60,27 @@ The design is described in [VoidMesh architecture](docs/VOIDMESH-DESIGN.md). Dir
 
 Synq does not promise zero CPU or RAM. An idle SDK can avoid background work, but active discovery, encryption, messaging and calls necessarily consume some device resources. The design avoids GPU use for ordinary text messaging; video encoding/rendering may use hardware media acceleration.
 
-## Use Synq in a web app
+## Web SDK status
 
-Install the published web package (replace the version with the release you intend to use):
+The current Web SDK in this repository is the legacy relay-based implementation. It is not yet a serverless VoidMesh client. The proposed browser peer-transport adapter must be implemented and tested before a browser app can connect through VoidMesh. Browsers have platform networking restrictions, so the browser adapter cannot simply reuse native UDP sockets.
 
-```bash
-npm install @luqmaan772/synq-web
-```
+## iOS SDK status
 
-Import the web-specific API from browser code:
-
-```ts
-import { SynqWebONX } from "@luqmaan772/synq-web";
-
-const synq = new SynqWebONX(
-  "https://your-onx-host.example",
-  "browser-device-123",
-  accessToken
-);
-
-const now = Date.now();
-
-await synq.send({
-  v: 1,
-  id: crypto.randomUUID(),
-  from: synq.deviceId,
-  to: "recipient-device-id",
-  kind: "message",
-  createdAt: now,
-  expiresAt: now + 7 * 24 * 60 * 60 * 1000,
-  hops: 0,
-  maxHops: 12,
-  payload: { text: "Hello from the web app" }
-});
-
-const incoming = await synq.poll();
-console.log(incoming);
-```
-
-The current browser SDK still uses its legacy relay transport. The proposed VoidMesh browser transport is not implemented; browsers cannot open raw UDP sockets, so a browser-specific peer transport adapter is required. Check device support before enabling media:
-
-```ts
-import { detectSynqWebCapabilities } from "@luqmaan772/synq-web";
-
-const capabilities = await detectSynqWebCapabilities();
-if (!capabilities.microphone || !capabilities.opus) {
-  console.warn("This browser/device does not report the required audio support.");
-}
-```
-
-Camera/microphone access requires a browser secure context and user permission. Codec support varies by browser and device. This browser platform constraint does not mean Synq VoidMesh uses HTTPS as its proposed transport protocol.
+The current iOS package contains native messaging and media source components, but its existing relay-based APIs are not the proposed VoidMesh API. A direct peer connection manager, discovery layer, multilayer transport and cross-platform call session still need to be implemented and validated before the iOS SDK can be called serverless.
 
 ## Use Synq in an Android app
 
-Add the Android library module to your Gradle project. For a local checkout, include the Synq module in `settings.gradle.kts`:
-
-```kotlin
-include(":synq-android")
-project(":synq-android").projectDir = file("../Synq/packages/synq-android")
-```
-
-Add the dependency to the Android app module:
+Add the published AAR to your app module's `libs/` folder:
 
 ```kotlin
 dependencies {
-    implementation(project(":synq-android"))
+    implementation(files("libs/synq-android-release.aar"))
 }
 ```
 
-Use the Android-specific Kotlin API from Android source code:
+The original Android source remains in `packages/synq-android`. See [Android SDK usage](packages/synq-android/README.md).
 
-```kotlin
-import dev.synq.android.SynqAndroid
-import dev.synq.android.SynqAndroidConfig
-
-val synqVersion = SynqAndroid.VERSION
-
-val config = SynqAndroidConfig(
-    baseUrl = "https://your-onx-host.example",
-    deviceId = "android-device-123",
-    accessToken = accessToken
-)
-```
-
-The Android package includes its current configuration and media-related source. It does not yet implement the proposed VoidMesh peer discovery, direct transport, multilayer routing or complete end-to-end calling stack. Do not treat the current AAR as a serverless calling or messaging implementation.
-
-The library manifest declares Internet, microphone and camera permissions. Android apps must still request runtime microphone/camera permission from the user before capture.
-
-## Use Synq in an iOS app
-
-Add the Swift package in Xcode using the repository URL and select the release tag you want, or add a local package at `packages/synq-ios`.
-
-Import the iOS package from Swift code:
-
-```swift
-import Synq
-import Foundation
-
-let relayURL = URL(string: "https://your-onx-host.example")!
-
-let onx = ONXMessaging(
-    baseURL: relayURL,
-    deviceID: "ios-device-123",
-    token: accessToken
-)
-
-let messageID = try await onx.sendMessage(
-    to: "recipient-device-id",
-    text: "Hello from iOS"
-)
-print(messageID)
-```
-
-For encrypted message frames, the package also exposes `sendEncryptedMessage(to:text:sessionKey:conversationID:)` and `decryptMessage(frameBase64URL:sessionKey:conversationID:)`. Supply a securely established 32-byte session key; do not hard-code keys or put access tokens in source control.
-
-The package includes native codec and capture components. Their availability depends on the device, OS version, permissions and supported media formats. Validate call setup, key management, packet transport, audio routing, interruptions and background behavior on physical devices before shipping.
+**Serverless status:** the current Android binary is not yet a VoidMesh client. The proposed peer discovery, direct device transport, multilayer routing, reliable message delivery and cross-platform calling layers still need implementation. Do not expect a VoidMesh API in this AAR yet.
 
 ## Use Synq in games
 
