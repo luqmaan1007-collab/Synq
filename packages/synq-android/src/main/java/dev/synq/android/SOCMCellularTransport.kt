@@ -38,6 +38,7 @@ public class SOCMCellularTransport(
     )
 
     public var onFrame: ((Frame) -> Unit)? = null
+    public var onCellularAvailable: (() -> Unit)? = null
     private val frameListeners = ConcurrentHashMap<String, (Frame) -> Unit>()
     public fun addFrameListener(listener: (Frame) -> Unit): AutoCloseable {
         val id = UUID.randomUUID().toString(); frameListeners[id] = listener
@@ -54,6 +55,7 @@ public class SOCMCellularTransport(
         override fun onAvailable(network: Network) {
             if (!allowCellular()) return
             cellularNetwork = network
+            onCellularAvailable?.invoke()
             startListenerIfRequested()
         }
         override fun onLost(network: Network) {
