@@ -1,8 +1,9 @@
 import Foundation
 import Network
 
-/// App-level consent for SOCM to use the device's existing cellular route.
-/// iOS does not provide a general-purpose runtime permission dialog specifically for mobile data.
+/// Optional app preference for SOCM cellular use.
+/// iOS has no general-purpose runtime permission dialog specifically for mobile data.
+/// By default Synq may use cellular; .never is an app-level opt-out.
 public final class SOCMMobileDataPolicy {
     public enum Choice { case always, never, thisTime }
     public enum Decision { case allow, deny, ask }
@@ -29,16 +30,16 @@ public final class SOCMMobileDataPolicy {
 
     public var decision: Decision {
         switch defaults.string(forKey: key) {
-        case "always": return .allow
         case "never": return .deny
-        default: return allowThisSession ? .allow : .ask
+        case "always": return .allow
+        default: return .allow
         }
     }
 
-    /// Configure SOCM's Network.framework connection parameters to permit cellular paths.
-    /// The caller must still check consent before creating a connection.
-    public func makeTCPParameters() -> NWParameters {
+    /// Permit expensive/constrained paths and select cellular specifically.
+    public func makeCellularTCPParameters() -> NWParameters {
         let parameters = NWParameters.tcp
+        parameters.requiredInterfaceType = .cellular
         parameters.prohibitExpensivePaths = false
         parameters.prohibitConstrainedPaths = false
         return parameters
