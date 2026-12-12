@@ -19,6 +19,15 @@ public final class SOCMOfflineTransport {
     public static let reject: UInt8 = 3
     public static let end: UInt8 = 4
     public static let audio: UInt8 = 5
+    public static let text: UInt8 = 6
+    public static let image: UInt8 = 7
+    public static let file: UInt8 = 8
+    public static let video: UInt8 = 9
+    public static let groupJoin: UInt8 = 10
+    public static let groupLeave: UInt8 = 11
+    public static let groupEnd: UInt8 = 12
+    public static let receipt: UInt8 = 13
+    public static let transferChunk: UInt8 = 14
     public var onFrame: ((Frame) -> Void)?
     public var onPeerFound: ((String) -> Void)?
     public var onError: ((Error) -> Void)?
@@ -76,7 +85,7 @@ public final class SOCMOfflineTransport {
     }
 
     public func send(type: UInt8, to: String, callID: UUID, payload: Data = Data()) throws {
-        guard (Self.invite...Self.audio).contains(type), payload.count <= maxPayload else { throw SOCMError.invalidFrame }
+        guard (Self.invite...Self.transferChunk).contains(type), payload.count <= maxPayload else { throw SOCMError.invalidFrame }
         guard let connection = connections[to] else { throw SOCMError.peerNotConnected }
         let body = try encode(Frame(type: type, sequence: sequence, from: peerID, to: to, callID: callID, payload: payload))
         sequence &+= 1
@@ -147,7 +156,7 @@ public final class SOCMOfflineTransport {
     private func decode(_ data: Data) throws -> Frame {
         guard data.count >= headerBytes, Array(data.prefix(4)) == [83,79,67,77], data[4] == 1 else { throw SOCMError.invalidFrame }
         let type = data[5]
-        guard (Self.invite...Self.audio).contains(type), data[6] == 0, data[7] == 0 else { throw SOCMError.invalidFrame }
+        guard (Self.invite...Self.transferChunk).contains(type), data[6] == 0, data[7] == 0 else { throw SOCMError.invalidFrame }
         let seq = Self.readUInt64(data, at: 8)
         let fromLength = Int(data[16]), toLength = Int(data[17]), payloadLength = Int(Self.readUInt32(data, at: 18))
         guard (1...64).contains(fromLength), (1...64).contains(toLength), payloadLength <= maxPayload,
