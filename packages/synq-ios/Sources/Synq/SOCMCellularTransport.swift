@@ -276,6 +276,7 @@ public final class SOCMCellularCallSession {
     private let callID: UUID
     private var audio: SynqEncryptedSNC?
     private var active = false
+    private var frameSubscription: UUID?
 
     public init(transport: SOCMCellularTransport, peerID: String, callID: UUID = UUID(),
                 onIncomingCall: (() -> Void)? = nil, onEnded: (() -> Void)? = nil,
@@ -294,7 +295,7 @@ public final class SOCMCellularCallSession {
             catch { self.onError?(error) }
         }, onError: { [weak self] error in self?.onError?(error) })
 
-        transport.onFrame = { [weak self] frame in
+        frameSubscription = transport.addFrameListener { [weak self] frame in
             guard let self, frame.from == self.peerID, frame.id == self.callID else { return }
             do {
                 switch frame.type {
@@ -335,6 +336,7 @@ public final class SOCMCellularCallSession {
         active = false
         audio?.stop()
         audio = nil
+        if let frameSubscription { transport.removeFrameListener(frameSubscription); self.frameSubscription = nil }
         onEnded?()
     }
 }
