@@ -58,3 +58,48 @@ The Paper plugin is a lightweight in-game adapter for messages between players w
 ## Resource behavior
 
 The Paper plugin is idle between commands. The native transport creates bounded worker capacity and performs no periodic polling. Active encryption, audio capture, network I/O and media decoding necessarily consume CPU, memory and battery; zero resource usage during an active call is not physically possible.
+
+## Minimal native usage
+
+Android (the trusted key store must return the same 32-byte SGN session key on both devices):
+
+```kotlin
+val mobilePolicy = SOCMMobileDataPolicy(context)
+val transport = SOCMCellularTransport(
+    context = context,
+    peerId = localPeerId,
+    keyForPeer = { trustedKeyStore.sessionKeyFor(it) },
+    allowCellular = { mobilePolicy.mayUseCellular() }
+)
+transport.onCellularAvailable = {
+    transport.connect(remotePeerId, remoteReachableHost, remotePort)
+}
+transport.listen(localPort)
+
+val messages = SOCMCellularMessaging(transport, remotePeerId)
+messages.onText = { messageId, text -> renderMessage(messageId, text) }
+
+val call = SOCMCellularCallSession(context, transport, remotePeerId)
+call.call()
+```
+
+iOS:
+
+```swift
+let mobilePolicy = SOCMMobileDataPolicy()
+let transport = SOCMCellularTransport(
+    peerID: localPeerID,
+    keyForPeer: { trustedKeyStore.sessionKey(for: $0) },
+    allowCellular: { mobilePolicy.decision != .deny }
+)
+try transport.listen(port: localPort)
+try transport.connect(peer: remotePeerID, host: remoteReachableHost, port: remotePort)
+
+let messages = SOCMCellularMessaging(transport: transport, peerID: remotePeerID)
+messages.onText = { messageID, text in renderMessage(messageID, text) }
+
+let call = try SOCMCellularCallSession(transport: transport, peerID: remotePeerID)
+try call.call()
+```
+
+The example host/key-store names are application-owned placeholders. The app must create and authenticate the pairwise key through Synq's identity/handshake layer before returning it from `keyForPeer`. Start the listener on the remote device and connect to that remote listener's actual reachable port. The connection is asynchronous; surface `onPeerConnected` and `onError` to the app UI.
