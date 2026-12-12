@@ -25,7 +25,7 @@ public class SOCMProximity(context: Context, private val maxDistanceMeters: Floa
             runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
         }
         val best = locations.maxByOrNull { it.time } ?: return null
-        if (System.currentTimeMillis() - best.time > MAX_LOCATION_AGE_MS) return null
+        if (System.currentTimeMillis() - best.time > MAX_LOCATION_AGE_MS || best.accuracy > MAX_HORIZONTAL_ACCURACY_METERS) return null
         return Point(best.latitude, best.longitude)
     }
 
@@ -43,5 +43,6 @@ public class SOCMProximity(context: Context, private val maxDistanceMeters: Floa
 
     private companion object {
         const val MAX_LOCATION_AGE_MS = 60_000L
+        const val MAX_HORIZONTAL_ACCURACY_METERS = 1_000f
     }
 }
