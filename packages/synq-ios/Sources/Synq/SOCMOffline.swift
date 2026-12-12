@@ -217,7 +217,7 @@ public final class SOCMOfflineTransport {
     private func decode(_ data: Data) throws -> Frame {
         guard data.count >= headerBytes, Array(data.prefix(4)) == [83,79,67,77], data[4] == 1 else { throw SOCMError.invalidFrame }
         let type = data[5]
-        guard (Self.invite...Self.image).contains(type), data[6] == 0, data[7] == 0 else { throw SOCMError.invalidFrame }
+        guard (Self.invite...Self.proximity).contains(type), data[6] == 0, data[7] == 0 else { throw SOCMError.invalidFrame }
         let seq = Self.readUInt64(data, at: 8)
         let fromLength = Int(data[16]), toLength = Int(data[17]), payloadLength = Int(Self.readUInt32(data, at: 18))
         guard (1...64).contains(fromLength), (1...64).contains(toLength), payloadLength <= maxPayload,
