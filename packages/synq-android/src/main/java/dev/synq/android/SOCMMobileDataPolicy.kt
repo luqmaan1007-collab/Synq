@@ -5,9 +5,10 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 
 /**
- * In-app consent policy for SOCM use of the device's existing cellular connection.
- * Android's INTERNET permission is a normal install-time permission; this class
- * deliberately does not pretend Android exposes a separate runtime "mobile data" permission.
+ * Optional app preference for SOCM cellular use.
+ * Android has no separate runtime permission dialog for mobile data. INTERNET and
+ * CHANGE_NETWORK_STATE are normal manifest permissions. By default Synq may use
+ * cellular when Android reports it available; NEVER is an app-level opt-out.
  */
 public class SOCMMobileDataPolicy(context: Context) {
     public enum class Choice { ALWAYS, NEVER, THIS_TIME }
@@ -26,20 +27,23 @@ public class SOCMMobileDataPolicy(context: Context) {
     }
 
     public fun decision(): Decision = when (preferences.getString(KEY, null)) {
-        "always" -> Decision.ALLOW
         "never" -> Decision.DENY
-        else -> if (allowThisSession) Decision.ALLOW else Decision.ASK
+        "always" -> Decision.ALLOW
+        else -> if (allowThisSession) Decision.ALLOW else Decision.ALLOW
     }
 
-    /** True only when the active default route is cellular; this does not prove peer reachability. */
-    public fun isCellularRouteActive(): Boolean {
+    /** Whether any cellular internet network is currently available, not whether a peer is reachable. */
+    public fun isCellularNetworkAvailable(): Boolean {
         val manager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = manager.activeNetwork ?: return false
-        val capabilities = manager.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        return manager.allNetworks.any { network ->
+            val capabilities = manager.getNetworkCapabilities(network)
+            capabilities != null &&
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
     }
 
-    /** Call before starting a cellular SOCM operation; show the app's Always/No/Only this time UI on ASK. */
+    /** Default behavior is automatic cellular use; the app can persist a NEVER choice. */
     public fun mayUseCellular(): Boolean = decision() == Decision.ALLOW
 
     private companion object { const val KEY = "cellular_choice" }
