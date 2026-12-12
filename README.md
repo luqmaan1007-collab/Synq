@@ -65,7 +65,7 @@ Synq does not promise zero CPU or RAM. An idle SDK can avoid background work, bu
 
 ## Web SDK status
 
-The current Web SDK in this repository is the legacy relay-based implementation. It is not yet a serverless VoidMesh client. An initial `SynqPulseWebPeer` WebRTC data-channel adapter now exists. It uses host candidates only (`iceServers: []`) and manual offer/answer exchange, with no Synq signalling server. It is a prototype for directly reachable peers, commonly on the same LAN; it does not provide universal internet reachability, peer discovery or TURN/STUN traversal. See [Pulse v1](docs/PULSE-V1.md).
+The current Web SDK in this repository is the legacy relay-based implementation. It does not yet include a SOCM direct cellular or offline transport. The browser uses the operating system's default network for ordinary network APIs, but cannot select a cellular interface or open arbitrary TCP sockets. SOCM's native cellular TCP adapters therefore do not provide Web-to-native remote calls. Synq's SOCM path does not use WebRTC or a hosted relay.
 
 ## iOS SDK status
 
