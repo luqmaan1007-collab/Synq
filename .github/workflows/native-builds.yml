@@ -6,6 +6,7 @@ on:
     paths:
       - "packages/synq-android/**"
       - "packages/synq-ios/**"
+      - "integrations/minecraft-paper/**"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - ".github/workflows/native-builds.yml"
@@ -48,6 +49,27 @@ jobs:
         with:
           name: synq-android-aar
           path: packages/synq-android/build/outputs/aar/*.aar
+          if-no-files-found: error
+
+  minecraft-paper:
+    name: Minecraft Paper plugin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build Paper plugin
+        run: gradle --no-daemon -p integrations/minecraft-paper build
+      - name: Upload Paper plugin JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: synq-minecraft-paper
+          path: integrations/minecraft-paper/build/libs/*.jar
           if-no-files-found: error
 
   ios:
