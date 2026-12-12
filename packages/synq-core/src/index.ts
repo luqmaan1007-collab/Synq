@@ -79,3 +79,5 @@ export * from './vault.js';
 export * from './sgn.js';
 export * from './onx.js';
 export * from './handshake.js';
+
+export * from './pulse.js';
