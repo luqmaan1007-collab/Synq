@@ -69,7 +69,7 @@ The current Web SDK in this repository is the legacy relay-based implementation.
 
 ## iOS SDK status
 
-The iOS package includes the shared `SynqPulse` codec, Bonjour-based local SOCM calling, message/file/image frame types, a foreground location-based 15 km geographic check, and a direct cellular TCP primitive for an already-known reachable peer endpoint. The cellular primitive is not yet wired into the call session or full remote messaging service. See [SOCM proximity and cellular status](docs/SOCM-PROXIMITY-CELLULAR-STATUS.md). Real-device interoperability remains unverified.
+The iOS package includes the shared `SynqPulse` codec, Bonjour-based local SOCM calling, message/file/image frame types, a foreground location-based 15 km geographic check, and a direct cellular TCP primitive for an already-known reachable peer endpoint. Android and iOS now attach known reachable cellular TCP peers to the same SOCM frame pipeline used by voice calls and encrypted messaging sessions. Discovery is gated by a peer-key-encrypted 15 km proximity handshake. This does not bypass carrier NAT or provide global peer discovery. See [SOCM proximity and cellular status](docs/SOCM-PROXIMITY-CELLULAR-STATUS.md). Real-device interoperability remains unverified.
 
 ## Use Synq in an Android app
 
