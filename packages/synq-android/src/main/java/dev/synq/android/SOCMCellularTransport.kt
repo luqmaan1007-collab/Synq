@@ -74,15 +74,16 @@ public class SOCMCellularTransport(
 
     init {
         require(peerId.isNotBlank() && peerId.toByteArray().size <= 64)
-        if (!allowCellular()) return
-        val request = NetworkRequest.Builder()
-            .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
-        try {
-            connectivity.requestNetwork(request, callback)
-        } catch (t: Throwable) {
-            onError?.invoke(t)
+        if (allowCellular()) {
+            val request = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            try {
+                connectivity.requestNetwork(request, callback)
+            } catch (t: Throwable) {
+                onError?.invoke(t)
+            }
         }
     }
 
@@ -201,6 +202,8 @@ public class SOCMCellularTransport(
         send(TYPE_IMAGE, to, transferId, image)
     public fun sendFile(to: String, transferId: String = UUID.randomUUID().toString(), file: ByteArray) =
         send(TYPE_FILE, to, transferId, file)
+    public fun sendVideoFrame(to: String, frameId: String = UUID.randomUUID().toString(), encodedFrame: ByteArray) =
+        send(TYPE_VIDEO, to, frameId, encodedFrame)
 
     public fun close() {
         if (closed) return
