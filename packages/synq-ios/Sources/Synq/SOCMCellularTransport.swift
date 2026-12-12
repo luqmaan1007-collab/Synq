@@ -25,12 +25,19 @@ public final class SOCMCellularTransport {
     public static let file: UInt8 = 9
 
     public var onFrame: ((Frame) -> Void)?
+    private var frameListeners: [UUID: (Frame) -> Void] = [:]
+    @discardableResult public func addFrameListener(_ listener: @escaping (Frame) -> Void) -> UUID {
+        let token = UUID(); queue.async { self.frameListeners[token] = listener }; return token
+    }
+    public func removeFrameListener(_ token: UUID) { queue.async { self.frameListeners.removeValue(forKey: token) } }
+    private func dispatchFrame(_ frame: Frame) { onFrame?(frame); frameListeners.values.forEach { $0(frame) } }
     public var onReady: ((UInt16) -> Void)?
     public var onPeerConnected: ((String) -> Void)?
     public var onError: ((Error) -> Void)?
 
     private let peerID: String
     private let keyForPeer: (String) -> Data?
+    private let allowCellular: () -> Bool
     private let queue = DispatchQueue(label: "dev.synq.socm.cellular", qos: .userInitiated)
     private var listener: NWListener?
     private var connections: [String: NWConnection] = [:]
@@ -39,14 +46,16 @@ public final class SOCMCellularTransport {
     private let maxPayload = 8 * 1024 * 1024
     private let headerBytes = 38
 
-    public init(peerID: String, keyForPeer: @escaping (String) -> Data?) {
+    public init(peerID: String, keyForPeer: @escaping (String) -> Data?, allowCellular: @escaping () -> Bool = { true }) {
         precondition(!peerID.isEmpty && peerID.utf8.count <= 64)
         self.peerID = peerID
         self.keyForPeer = keyForPeer
+        self.allowCellular = allowCellular
     }
 
     /// Listens on the cellular interface. The port must be shared with a trusted peer out of band.
     public func listen(port: UInt16) throws {
+        guard allowCellular() else { throw SOCMCellularError.cellularDisabled }
         guard listener == nil, let endpointPort = NWEndpoint.Port(rawValue: port), port != 0 else {
             throw SOCMCellularError.invalidEndpoint
         }
@@ -69,6 +78,7 @@ public final class SOCMCellularTransport {
 
     /// Opens a direct connection to a peer's reachable public IPv4/IPv6 address or hostname.
     public func connect(peer remotePeerID: String, host: String, port: UInt16) throws {
+        guard allowCellular() else { throw SOCMCellularError.cellularDisabled }
         guard !remotePeerID.isEmpty, remotePeerID != peerID,
               !host.isEmpty, let endpointPort = NWEndpoint.Port(rawValue: port) else {
             throw SOCMCellularError.invalidEndpoint
@@ -82,6 +92,7 @@ public final class SOCMCellularTransport {
     }
 
     public func send(type: UInt8, to: String, id: UUID, payload: Data) throws {
+        guard allowCellular() else { throw SOCMCellularError.cellularDisabled }
         guard (Self.invite...Self.file).contains(type), payload.count <= maxPayload else {
             throw SOCMCellularError.invalidFrame
         }
@@ -91,9 +102,10 @@ public final class SOCMCellularTransport {
         let sealed = try SynqSGN.sealFrame(key: key, callID: id.uuidString, plaintext: payload)
         let frame = Frame(type: type, sequence: sequence, from: peerID, to: to, id: id, payload: sealed)
         sequence &+= 1
+        let body = try encode(frame)
         var packet = Data()
-        Self.appendUInt32(UInt32(try encode(frame).count), to: &packet)
-        packet.append(try encode(frame))
+        Self.appendUInt32(UInt32(body.count), to: &packet)
+        packet.append(body)
         connection.send(content: packet, completion: .contentProcessed { [weak self] error in
             if let error { self?.onError?(error) }
         })
@@ -154,9 +166,9 @@ public final class SOCMCellularTransport {
                         }
                         let clear = try SynqSGN.openFrame(key: key, callID: decoded.id.uuidString,
                                                          frame: decoded.payload)
-                        self.onFrame?(Frame(type: decoded.type, sequence: decoded.sequence,
-                                            from: decoded.from, to: decoded.to,
-                                            id: decoded.id, payload: clear))
+                        self.dispatchFrame(Frame(type: decoded.type, sequence: decoded.sequence,
+                                                 from: decoded.from, to: decoded.to,
+                                                 id: decoded.id, payload: clear))
                     }
                     self.buffers[key] = buffer
                 } catch {
@@ -220,7 +232,7 @@ public final class SOCMCellularTransport {
     public func close() {
         listener?.cancel(); listener = nil
         connections.values.forEach { $0.cancel() }
-        connections.removeAll(); buffers.removeAll()
+        connections.removeAll(); buffers.removeAll(); frameListeners.removeAll()
     }
 
     private static func cellularTCPParameters() -> NWParameters {
@@ -251,6 +263,7 @@ public enum SOCMCellularError: Error {
     case invalidFrame
     case peerNotConnected
     case untrustedPeer
+    case cellularDisabled
 }
 
 /// Cellular voice-call signalling and Opus media session using SGN-protected SOCM frames.
