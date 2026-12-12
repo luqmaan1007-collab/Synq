@@ -2,9 +2,11 @@
 
 Synq is a cross-platform communications SDK and self-hostable ONX relay prototype. The repository contains a TypeScript core and browser SDK, a Swift Package for iOS, and an Android Gradle library.
 
-> **Implementation status:** the web SDK exposes ONX messaging and browser media classes. The iOS package contains native messaging, codec and call-session source. The Android package includes its Gradle library, configuration API and native camera-capture source, but its full native ONX, audio/Opus pipeline and call-session implementation is not yet complete. A successful build only proves compilation, not production readiness or end-to-end interoperability.
+> **Implementation status:** the repository contains the original Synq source tree for TypeScript core, Web, Android and iOS. The Android source includes ONX messaging and additional media-related classes; the iOS source includes messaging, codec and call-session components; Web exposes ONX messaging and browser media classes. Feature parity and end-to-end interoperability across all platforms are not yet certified.
 >
-> **Latest CI verification:** the iOS Release build passed. The Android Release build failed during Kotlin compilation in `SynqCameraCapture.kt`; a fix for the camera-manager scope and FPS-range typing has been committed to the current build branch. Android is **pending re-verification** and must not be considered passed until the next CI run succeeds.
+> **Binary distribution:** publish the Android AAR and iOS `Synq.xcframework` as separate release artifacts when each has been built and validated. The source repository remains available here; binary files are not assumed to be present in the source folders. The current CI workflow is configured to create the iOS XCFramework and Android AAR artifacts, but do not describe either as verified until the corresponding workflow job succeeds.
+>
+> **Release status:** successful compilation is not proof of production readiness. Validate the published binaries on real devices, test cross-platform interoperability and complete an independent security review before production deployment.
 
 ## Supported regions
 
