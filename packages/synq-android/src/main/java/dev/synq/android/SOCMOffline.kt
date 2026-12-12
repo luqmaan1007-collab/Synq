@@ -191,29 +191,32 @@ public class SOCMOfflineCallSession(
     init {
         require(key.size == 32)
         audio = SynqEncryptedSNC(context, { opus, timestamp ->
-            if (active) try {
+            val id = activeCallId
+            if (active && id != null) try {
                 val clear = ByteBuffer.allocate(8 + opus.size).order(ByteOrder.BIG_ENDIAN).putLong(timestamp).put(opus).array()
-                val id = activeCallId ?: return@SynqEncryptedSNC
                 val sealed = SynqSGN.sealFrame(key, id, clear)
                 transport.send(SOCMOfflineTransport.TYPE_AUDIO, peerId, id, sealed)
             } catch (t: Throwable) { onError(t) }
         }, onError)
         transport.onFrame = { frame ->
-            if (frame.from == peerId) try {
-                if (frame.type == SOCMOfflineTransport.TYPE_INVITE && activeCallId == null) activeCallId = frame.callId
-                if (frame.callId != activeCallId) return@onFrame
-                when(frame.type) {
-                    SOCMOfflineTransport.TYPE_INVITE -> onIncomingCall()
-                    SOCMOfflineTransport.TYPE_ACCEPT -> startAudio()
-                    SOCMOfflineTransport.TYPE_REJECT, SOCMOfflineTransport.TYPE_END -> finish()
-                    SOCMOfflineTransport.TYPE_AUDIO -> if (active) {
-                        val clear=SynqSGN.openFrame(key,currentCallId(),frame.payload)
-                        require(clear.size>8)
-                        val b=ByteBuffer.wrap(clear).order(ByteOrder.BIG_ENDIAN); val ts=b.long
-                        val opus=ByteArray(b.remaining()); b.get(opus); audio.receiveOpus(opus,ts)
+            if (frame.from == peerId) {
+                try {
+                    if (frame.type == SOCMOfflineTransport.TYPE_INVITE && activeCallId == null) activeCallId = frame.callId
+                    if (frame.callId == activeCallId) {
+                        when(frame.type) {
+                            SOCMOfflineTransport.TYPE_INVITE -> onIncomingCall()
+                            SOCMOfflineTransport.TYPE_ACCEPT -> startAudio()
+                            SOCMOfflineTransport.TYPE_REJECT, SOCMOfflineTransport.TYPE_END -> finish()
+                            SOCMOfflineTransport.TYPE_AUDIO -> if (active) {
+                                val clear = SynqSGN.openFrame(key, currentCallId(), frame.payload)
+                                require(clear.size > 8)
+                                val b = ByteBuffer.wrap(clear).order(ByteOrder.BIG_ENDIAN); val ts = b.long
+                                val opus = ByteArray(b.remaining()); b.get(opus); audio.receiveOpus(opus, ts)
+                            }
+                        }
                     }
-                }
-            } catch (t: Throwable) { onError(t) }
+                } catch (t: Throwable) { onError(t) }
+            }
         }
     }
     private fun currentCallId(): String = activeCallId ?: UUID.randomUUID().toString().also { activeCallId = it }
@@ -222,5 +225,5 @@ public class SOCMOfflineCallSession(
     public fun reject() { transport.send(SOCMOfflineTransport.TYPE_REJECT,peerId,currentCallId()); finish() }
     public fun end() { runCatching { transport.send(SOCMOfflineTransport.TYPE_END,peerId,currentCallId()) }; finish() }
     private fun startAudio() { if (active) return; audio.start(); active=true }
-    private fun finish() { if (!active) { key.fill(0); onEnded(); return }; active=false; audio.stop(); key.fill(0); onEnded() }
+    private fun finish() { active=false; audio.stop(); key.fill(0); onEnded() }
 }
