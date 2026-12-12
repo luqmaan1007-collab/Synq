@@ -20,7 +20,8 @@ The project's current launch policy allows countries in **Africa, Asia and Europ
 | Web SDK | `packages/synq-web` | Browser apps and browser-based games |
 | Android library | `packages/synq-android` | Android apps and Android game clients |
 | iOS library | `packages/synq-ios` | iPhone/iPad apps and iOS games |
-| VoidMesh design | `docs/VOIDMESH-DESIGN.md` | Proposed serverless peer-to-peer architecture |
+| Pulse v1 | `docs/PULSE-V1.md` | Shared binary framing and direct browser peer-link prototype |
+| VoidMesh design | `docs/VOIDMESH-DESIGN.md` | Broader serverless peer-to-peer architecture |
 
 ## Build and test
 
@@ -62,11 +63,11 @@ Synq does not promise zero CPU or RAM. An idle SDK can avoid background work, bu
 
 ## Web SDK status
 
-The current Web SDK in this repository is the legacy relay-based implementation. It is not yet a serverless VoidMesh client. The proposed browser peer-transport adapter must be implemented and tested before a browser app can connect through VoidMesh. Browsers have platform networking restrictions, so the browser adapter cannot simply reuse native UDP sockets.
+The current Web SDK in this repository is the legacy relay-based implementation. It is not yet a serverless VoidMesh client. An initial `SynqPulseWebPeer` WebRTC data-channel adapter now exists. It uses host candidates only (`iceServers: []`) and manual offer/answer exchange, with no Synq signalling server. It is a prototype for directly reachable peers, commonly on the same LAN; it does not provide universal internet reachability, peer discovery or TURN/STUN traversal. See [Pulse v1](docs/PULSE-V1.md).
 
 ## iOS SDK status
 
-The current iOS package contains native messaging and media source components, but its existing relay-based APIs are not the proposed VoidMesh API. A direct peer connection manager, discovery layer, multilayer transport and cross-platform call session still need to be implemented and validated before the iOS SDK can be called serverless.
+The iOS package now includes the shared `SynqPulse` v1 binary frame codec. It does not yet include a native peer connection manager, discovery layer, reliable message delivery or a complete serverless call session.
 
 ## Use Synq in an Android app
 
@@ -121,6 +122,7 @@ For proximity or party voice, the Minecraft plugin/mod must manage player presen
 
 ## Reliability and protocol documentation
 
+- [Synq Pulse v1](docs/PULSE-V1.md) — shared wire format, TypeScript/Kotlin/Swift codecs and direct WebRTC prototype.
 - [QoS 4.11](docs/QOS-4.11.md) — jitter buffering, loss recovery and adaptive media decisions.
 - [QoS 4.10](docs/QOS-4.10.md)
 - [SGN/2 protocol](docs/SGN2-PROTOCOL.md)
