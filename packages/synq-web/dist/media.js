@@ -1,5 +1,5 @@
 import { SynqAdaptiveJitterBuffer, SynqAdaptiveBitrate } from './qos.js';
-const MAX_ODC_PLAINTEXT = 1054;
+const MAX_MEDIA_FRAGMENT_PLAINTEXT = 1054;
 const MEDIA_MAGIC = [0x53, 0x4e, 0x4d, 0x31]; // SNM1; shared with Android/iOS
 const AUDIO_STREAM = 1;
 const VIDEO_STREAM = 2;
@@ -63,12 +63,12 @@ class FragmentAssembler {
     }
 }
 export function splitSynqMediaUnit(data, stream, frameId, timestamp, keyFrame = true) {
-    const parts = Math.ceil(data.length / MAX_ODC_PLAINTEXT);
+    const parts = Math.ceil(data.length / MAX_MEDIA_FRAGMENT_PLAINTEXT);
     if (!parts || parts > 2048 || (stream !== AUDIO_STREAM && stream !== VIDEO_STREAM))
         throw new Error('Encoded media frame is too large or stream is invalid');
     const out = [];
     for (let i = 0; i < parts; i++) {
-        const body = data.subarray(i * MAX_ODC_PLAINTEXT, Math.min(data.length, (i + 1) * MAX_ODC_PLAINTEXT));
+        const body = data.subarray(i * MAX_MEDIA_FRAGMENT_PLAINTEXT, Math.min(data.length, (i + 1) * MAX_MEDIA_FRAGMENT_PLAINTEXT));
         const plain = new Uint8Array(18 + body.length);
         plain.set(encodeSynqMediaFragmentHeader(stream, frameId, i, parts, timestamp, keyFrame));
         plain.set(body, 18);
@@ -444,7 +444,7 @@ export class SynqWebH264 {
     stop() { this.jitter.reset(); if (this.timer)
         clearInterval(this.timer); this.encoder?.close(); this.decoder?.close(); this.stream?.getTracks().forEach(t => t.stop()); this.localPreview.srcObject = null; this.encoder = this.decoder = this.stream = undefined; }
 }
-/** Complete browser A/V session over the shared ONX/ODC voice channel. */
+/** Complete browser A/V media session over a host-provided peer channel. */
 export class SynqWebRealtimeMedia {
     voice;
     peerId;
