@@ -52,8 +52,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Resolve Swift package
+        working-directory: packages/synq-ios
         run: xcodebuild -resolvePackageDependencies -scheme Synq
       - name: Build for iOS device
+        working-directory: packages/synq-ios
         run: xcodebuild -scheme Synq -destination "generic/platform=iOS" -derivedDataPath "$RUNNER_TEMP/SynqDerivedData" BUILD_LIBRARY_FOR_DISTRIBUTION=YES build
       - name: Upload iOS build products
         uses: actions/upload-artifact@v4
