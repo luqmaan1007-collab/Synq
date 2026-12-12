@@ -29,6 +29,10 @@ public final class SOCMOfflineTransport {
     public static let receipt: UInt8 = 13
     public static let transferChunk: UInt8 = 14
     public var onFrame: ((Frame) -> Void)?
+    private var frameListeners: [UUID: (Frame) -> Void] = [:]
+    @discardableResult public func addFrameListener(_ listener: @escaping (Frame) -> Void) -> UUID { let id=UUID(); queue.async { self.frameListeners[id]=listener }; return id }
+    public func removeFrameListener(_ id: UUID) { queue.async { self.frameListeners.removeValue(forKey:id) } }
+    private func emitFrame(_ frame: Frame) { onFrame?(frame); for listener in frameListeners.values { listener(frame) } }
     public var onPeerFound: ((String) -> Void)?
     public var onError: ((Error) -> Void)?
 
@@ -129,7 +133,7 @@ public final class SOCMOfflineTransport {
                         let frame = try self.decode(body)
                         guard frame.to == self.peerID else { continue }
                         if self.connections[frame.from] == nil { self.connections[frame.from] = connection; self.onPeerFound?(frame.from) }
-                        self.onFrame?(frame)
+                        self.emitFrame(frame)
                     }
                     self.buffers[key] = buffer
                 } catch { self.onError?(error); connection.cancel(); self.buffers.removeValue(forKey: key); return }
@@ -228,7 +232,7 @@ public final class SOCMOfflineCallSession {
             } catch { self.onError?(error) }
         }, onError: { [weak self] error in self?.onError?(error) })
         self.audio = audio
-        transport.onFrame = { [weak self] frame in
+        transport.addFrameListener { [weak self] frame in
             guard let self, frame.from == self.peerID else { return }
             if frame.type == SOCMOfflineTransport.invite && self.callID == nil { self.callID = frame.callID }
             guard frame.callID == self.callID else { return }
