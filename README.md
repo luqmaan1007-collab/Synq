@@ -55,15 +55,21 @@ cd packages/synq-ios
 swift build
 ```
 
-To build for a generic iOS device with Xcode:
+To build the Swift package locally:
 
 ```bash
-xcodebuild -scheme Synq -configuration Release \
-  -destination "generic/platform=iOS" \
-  BUILD_LIBRARY_FOR_DISTRIBUTION=YES build
+swift build
 ```
 
-GitHub Actions runs Android and iOS builds independently on Linux and macOS runners. Build artifacts are uploaded when the respective jobs pass.
+The GitHub Actions iOS job archives both generic iOS device and iOS Simulator builds, then combines their frameworks into:
+
+```text
+Synq.xcframework
+```
+
+Download the **`synq-ios-xcframework`** artifact from the successful **Native library builds** workflow run. Add `Synq.xcframework` to your Xcode project and link it to your app target. The separate `Synq.o` object file and `.swiftmodule` metadata are build products, not the SDK distribution.
+
+GitHub Actions also builds the Android AAR independently. The iOS XCFramework and Android AAR are uploaded only when their respective jobs pass.
 
 ## Use Synq in a web app
 
