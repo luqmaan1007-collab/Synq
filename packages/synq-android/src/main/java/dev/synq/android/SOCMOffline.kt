@@ -122,13 +122,25 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     }
 
     public fun send(type: Int, to: String, callId: String, payload: ByteArray = ByteArray(0)) {
-        require(type in TYPE_INVITE..TYPE_AUDIO && payload.size <= MAX_PAYLOAD)
+        require(type in TYPE_INVITE..TYPE_IMAGE && payload.size <= MAX_PAYLOAD)
         val socket = peers[to] ?: throw IllegalStateException("SOCM peer is not connected on the local network")
         val body = encode(Frame(type, sequence.getAndIncrement(), peerId, to, callId, payload))
         synchronized(socket) {
             val out = writers[to] ?: throw IllegalStateException("SOCM output is unavailable")
             out.writeInt(body.size); out.write(body); out.flush()
         }
+    }
+
+    /** Local SOCM text message; use a fresh frame ID and keep payloads below the frame limit. */
+    public fun sendMessage(to: String, text: String) {
+        require(text.isNotBlank())
+        send(TYPE_MESSAGE, to, UUID.randomUUID().toString(), text.toByteArray(Charsets.UTF_8))
+    }
+
+    /** One bounded file/image chunk. Larger assets must be chunked by the caller. */
+    public fun sendAttachment(to: String, bytes: ByteArray, image: Boolean) {
+        require(bytes.isNotEmpty() && bytes.size <= MAX_PAYLOAD)
+        send(if (image) TYPE_IMAGE else TYPE_FILE, to, UUID.randomUUID().toString(), bytes)
     }
 
     public fun stop() {
@@ -154,7 +166,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         require(bytes.size >= HEADER && bytes.copyOfRange(0,4).contentEquals(byteArrayOf(83,79,67,77)))
         val b=ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN); b.position(4)
         require((b.get().toInt() and 255)==1) { "SOCM version mismatch" }
-        val type=b.get().toInt() and 255; require(type in TYPE_INVITE..TYPE_AUDIO)
+        val type=b.get().toInt() and 255; require(type in TYPE_INVITE..TYPE_IMAGE)
         require(b.short.toInt()==0)
         val seq=b.long; val fl=b.get().toInt() and 255; val tl=b.get().toInt() and 255; val pl=b.int
         val call=UUID(b.long,b.long)
