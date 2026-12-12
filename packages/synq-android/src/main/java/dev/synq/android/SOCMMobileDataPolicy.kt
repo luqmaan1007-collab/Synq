@@ -28,7 +28,7 @@ public class SOCMMobileDataPolicy(context: Context) {
     public fun decision(): Decision = when (preferences.getString(KEY, null)) {
         "always" -> Decision.ALLOW
         "never" -> Decision.DENY
-        else -> if (allowThisSession) Decision.ALLOW else Decision.ASK
+        else -> if (allowThisSession || preferences.getString(KEY, null) == null) Decision.ALLOW else Decision.ASK
     }
 
     /** True only when the active default route is cellular; this does not prove peer reachability. */
