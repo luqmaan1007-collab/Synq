@@ -44,7 +44,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         executor.execute {
             try {
                 val listener = ServerSocket(0); server = listener
-                val info = NsdServiceInfo().apply { serviceName = "socm-" + peerId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(40); serviceType = SERVICE_TYPE; port = listener.localPort }
+                val info = NsdServiceInfo().apply { serviceName = "socm-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(peerId.toByteArray(Charsets.UTF_8)); serviceType = SERVICE_TYPE; port = listener.localPort }
                 val reg = object : NsdManager.RegistrationListener {
                     override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {}
                     override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) { onError?.invoke(IllegalStateException("SOCM advertise failed: $errorCode")) }
@@ -62,11 +62,11 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) {}
             override fun onServiceFound(service: NsdServiceInfo) {
-                if (!service.serviceName.startsWith("socm-") || service.serviceName == localServiceName()) return
+                if (!service.serviceName.startsWith("socm-")) return
                 try { nsd.resolveService(service, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) { onError?.invoke(IllegalStateException("SOCM resolve failed: $errorCode")) }
                     override fun onServiceResolved(info: NsdServiceInfo) {
-                        val remote = info.serviceName.removePrefix("socm-")
+                        val remote = runCatching { String(java.util.Base64.getUrlDecoder().decode(info.serviceName.removePrefix("socm-")), Charsets.UTF_8) }.getOrNull() ?: return
                         if (remote.isBlank() || remote == peerId) return
                         onPeerFound?.invoke(remote)
                         executor.execute {
@@ -86,8 +86,6 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         discovery = listener
         nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
     }
-
-    private fun localServiceName() = "socm-" + peerId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(40)
 
     private fun attach(remote: String?, socket: Socket) {
         if (!running.get()) { socket.close(); return }
@@ -168,7 +166,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     public companion object {
         public const val TYPE_INVITE=1; public const val TYPE_ACCEPT=2; public const val TYPE_REJECT=3; public const val TYPE_END=4; public const val TYPE_AUDIO=5
         private const val SERVICE_TYPE="_synq-socm._tcp."
-        private const val HEADER=46
+        private const val HEADER=38
         private const val MIN_FRAME_BYTES=HEADER+2
         private const val MAX_PAYLOAD=60*1024
         private const val MAX_FRAME_BYTES=HEADER+128+MAX_PAYLOAD
@@ -199,8 +197,7 @@ public class SOCMOfflineCallSession(
             } catch (t: Throwable) { onError(t) }
         }, onError)
         transport.onFrame = { frame ->
-            if (frame.from != peerId || frame.callId != callId) return@onFrame
-            try {
+            if (frame.from == peerId && frame.callId == callId) try {
                 when(frame.type) {
                     SOCMOfflineTransport.TYPE_INVITE -> onIncomingCall()
                     SOCMOfflineTransport.TYPE_ACCEPT -> startAudio()
