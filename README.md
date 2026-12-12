@@ -89,7 +89,7 @@ Use the SDK that matches the game's runtime—not one platform's package everywh
 - **Browser games:** use `@luqmaan772/synq-web` from TypeScript/JavaScript browser code.
 - **Android games:** integrate the Android Gradle library from Kotlin/Java Android code. The current Android package is only a library shell/configuration API; full game chat/voice support is not implemented yet.
 - **iOS games:** integrate the Swift package from Swift/iOS code. Use the iOS APIs and validate media capture/transport on real devices.
-- **Dedicated game servers:** connect server-side code to your authenticated ONX relay using a server-side client/adapter. Never embed a server secret or privileged relay credential in a distributed game client.
+- **Dedicated game servers:** a future VoidMesh game adapter may participate as a peer, subject to identity, authorization and lifecycle rules. The current repository does not yet provide this serverless adapter.
 
 Keep gameplay networking and real-time voice separate. Synq messaging is not a replacement for authoritative game state, anti-cheat, matchmaking, or a low-latency game simulation transport.
 
@@ -99,26 +99,9 @@ Minecraft has different extension environments, so choose the integration by edi
 
 ### Minecraft Java Edition (Paper/Spigot server plugin)
 
-A Java server plugin can act as a **server-side bridge** between Minecraft events and your ONX relay. It should use a server-held relay credential, map Minecraft UUIDs to Synq device IDs, and call the relay from asynchronous tasks rather than blocking the server tick thread.
+A future Java plugin or mod adapter can expose a Minecraft player as a Synq peer. It must map Minecraft UUIDs to verified Synq peer identities, enforce permissions and run network work asynchronously rather than blocking the server tick thread.
 
-The bridge sends the same ONX envelope shape as other clients:
-
-```json
-{
-  "v": 1,
-  "id": "unique-message-id",
-  "from": "minecraft-player-device-id",
-  "to": "recipient-device-id",
-  "kind": "message",
-  "createdAt": 1730000000000,
-  "expiresAt": 1730604800000,
-  "hops": 0,
-  "maxHops": 12,
-  "payload": { "text": "Hello from Minecraft" }
-}
-```
-
-This is the protocol envelope, not a ready-made Paper plugin. You must implement the plugin event listeners, player/device identity mapping, permission checks, async HTTP client, relay authentication and message delivery. Do not expose the server credential to players.
+**This adapter is not implemented yet.** The current ONX envelope and relay example belongs to the legacy architecture and is not the proposed VoidMesh API.
 
 ### Minecraft Bedrock Edition
 
