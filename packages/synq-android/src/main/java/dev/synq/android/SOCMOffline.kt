@@ -154,7 +154,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         val existing = peers.putIfAbsent(remote, socket)
         if (existing != null && existing !== socket) { runCatching { socket.close() }; return }
         writers.putIfAbsent(remote, DataOutputStream(BufferedOutputStream(socket.getOutputStream())))
-        if (proximityHelloSent.add(remote)) sendProximityHello(remote)
+        sendProximityHello(remote)
     }
 
     public fun send(type: Int, to: String, callId: String, payload: ByteArray = ByteArray(0)) {
@@ -169,6 +169,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     }
 
     private fun sendProximityHello(to: String) {
+        if (!proximityHelloSent.add(to)) return
         val point = localProximityPoint ?: run { onError?.invoke(SecurityException("Set a consented location before SOCM discovery")); return }
         val payload = ByteBuffer.allocate(16).order(ByteOrder.BIG_ENDIAN).putDouble(point.latitude).putDouble(point.longitude).array()
         runCatching { send(TYPE_PROXIMITY, to, UUID.randomUUID().toString(), payload) }.onFailure { onError?.invoke(it) }
@@ -185,7 +186,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
             return false
         }
         val firstApproval = approvedPeers.add(frame.from)
-        if (proximityHelloSent.add(frame.from)) sendProximityHello(frame.from)
+        sendProximityHello(frame.from)
         if (firstApproval) onPeerFound?.invoke(frame.from)
         return true
     }
@@ -329,4 +330,40 @@ public class SOCMOfflineCallSession(
     public fun end() { runCatching { transport.send(SOCMOfflineTransport.TYPE_END,peerId,currentCallId()) }; finish() }
     private fun startAudio() { if (active) return; audio.start(); active=true }
     private fun finish() { active=false; audio.stop(); key.fill(0); onEnded() }
+}
+
+
+/** Encrypted remote/local SOCM messaging on the same approved peer transport used by calls. */
+public class SOCMOfflineMessagingSession(
+    private val transport: SOCMOfflineTransport,
+    private val peerId: String,
+    sessionKey: ByteArray
+) : AutoCloseable {
+    private val key = sessionKey.copyOf()
+    private val registration: AutoCloseable
+    public var onMessage: ((String) -> Unit)? = null
+    public var onAttachment: ((isImage: Boolean, bytes: ByteArray) -> Unit)? = null
+    public var onError: ((Throwable) -> Unit)? = null
+
+    init {
+        require(key.size == 32)
+        registration = transport.addFrameListener { frame ->
+            if (frame.from == peerId) try {
+                when (frame.type) {
+                    SOCMOfflineTransport.TYPE_MESSAGE -> onMessage?.invoke(transport.openMessage(frame, key))
+                    SOCMOfflineTransport.TYPE_FILE, SOCMOfflineTransport.TYPE_IMAGE ->
+                        onAttachment?.invoke(frame.type == SOCMOfflineTransport.TYPE_IMAGE, transport.openAttachment(frame, key))
+                }
+            } catch (t: Throwable) { onError?.invoke(t) }
+        }
+    }
+
+    public fun sendMessage(text: String) = transport.sendMessage(peerId, text, key)
+    public fun sendFileChunk(bytes: ByteArray) = transport.sendAttachment(peerId, bytes, false, key)
+    public fun sendImageChunk(bytes: ByteArray) = transport.sendAttachment(peerId, bytes, true, key)
+
+    override fun close() {
+        registration.close()
+        key.fill(0)
+    }
 }
