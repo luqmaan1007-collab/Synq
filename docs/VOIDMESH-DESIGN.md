@@ -1,6 +1,6 @@
 # Synq VoidMesh — Serverless Peer-to-Peer Architecture Proposal
 
-**Status: invention / design proposal. Not implemented, not production-ready, and not part of the current published AAR or XCFramework.**
+**Status: partially prototyped. Pulse v1 framing now exists in TypeScript, Kotlin and Swift, and Web has a host-candidate-only WebRTC adapter. The complete VoidMesh architecture is not implemented or production-ready.**
 
 VoidMesh is a proposed serverless architecture for Synq messaging, voice/video calls and multilayer data transport. Its goal is to let participating devices communicate directly without asking users to configure an ONX address, HTTPS endpoint, VPS or centrally hosted Synq server.
 
@@ -153,7 +153,11 @@ Equivalent TypeScript and Swift APIs should use the same wire protocol and ident
 9. Benchmark idle, text, voice and video resource use on real devices.
 10. Complete an independent security review before production claims.
 
-## 13. Relationship to existing code
+## 13. Implemented first slice: Synq Pulse v1
+
+The repository now contains `docs/PULSE-V1.md`, a shared 18-byte-header binary frame codec in TypeScript/Kotlin/Swift, TypeScript conformance tests, and `SynqPulseWebPeer` for browser data channels. Web peers exchange SDP offer/answer strings manually; the adapter configures no STUN or TURN servers. This is a working first transport prototype for networks where host candidates can reach each other, not a global discovery or NAT-traversal solution. The packet codec does not encrypt or authenticate payloads; use the existing SGN handshake and authenticated encryption before sending private content. Native Android/iOS direct socket transports, reliable delivery, discovery and full media integration remain future work.
+
+## 14. Relationship to existing code
 
 The repository currently contains legacy ONX relay code and platform-specific relay clients. Those files are not VoidMesh. This proposal does not magically convert them into a serverless protocol. They must be replaced or isolated behind compatibility modules as the new layers are implemented and tested.
 
