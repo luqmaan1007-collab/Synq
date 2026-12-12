@@ -57,6 +57,11 @@ public class SOCMCellularTransport(
             cellularNetwork = network
             onCellularAvailable?.invoke()
             startListenerIfRequested()
+            pendingConnections.entries.toList().forEach { entry ->
+                if (pendingConnections.remove(entry.key, entry.value)) {
+                    connect(entry.key, entry.value.first, entry.value.second)
+                }
+            }
         }
         override fun onLost(network: Network) {
             if (cellularNetwork == network) cellularNetwork = null
@@ -66,6 +71,8 @@ public class SOCMCellularTransport(
         }
     }
     @Volatile private var cellularNetwork: Network? = null
+    public val isCellularAvailable: Boolean get() = cellularNetwork != null
+    private val pendingConnections = ConcurrentHashMap<String, Pair<String, Int>>()
     @Volatile private var listener: ServerSocket? = null
     @Volatile private var requestedPort: Int? = null
     @Volatile private var closed = false
@@ -126,7 +133,10 @@ public class SOCMCellularTransport(
             try {
                 if (!allowCellular()) throw IllegalStateException("Cellular use is disabled in app preferences")
                 val network = cellularNetwork
-                    ?: throw IllegalStateException("Mobile data is not available or enabled")
+                if (network == null) {
+                    pendingConnections[remotePeerId] = host to port
+                    return@execute
+                }
                 val socket = network.socketFactory.createSocket()
                 socket.tcpNoDelay = true
                 socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
@@ -213,7 +223,7 @@ public class SOCMCellularTransport(
         runCatching { connectivity.unregisterNetworkCallback(callback) }
         runCatching { listener?.close() }
         sockets.values.forEach { runCatching { it.close() } }
-        sockets.clear(); writers.clear(); frameListeners.clear(); executor.shutdownNow()
+        sockets.clear(); writers.clear(); frameListeners.clear(); pendingConnections.clear(); executor.shutdownNow()
     }
 
     private fun encode(frame: Frame): ByteArray {
