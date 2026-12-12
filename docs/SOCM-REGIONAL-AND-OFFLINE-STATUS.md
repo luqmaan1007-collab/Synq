@@ -45,13 +45,17 @@ A no-hosted-server global mode could be explored using direct custom transports 
 
 | Capability | Current status |
 |---|---|
-| Android to Android nearby offline voice prototype | Implemented in source; device testing required |\n| Android direct cellular voice and messaging | Implemented in source; reachable peer endpoint and device testing required |\n| iOS direct cellular voice and messaging | Implemented in source; reachable peer endpoint and device testing required |
+| Android to Android nearby offline voice prototype | Implemented in source; device testing required |
+| Android direct cellular voice and messaging | Implemented in source; reachable peer endpoint and device testing required |
+| iOS direct cellular voice and messaging | Implemented in source; reachable peer endpoint and device testing required |
 | iOS to iOS nearby offline voice prototype | Implemented in source; device testing required |
 | Android to iOS nearby offline interoperability | Not yet verified |
 | Web to native offline calls | Not implemented |
-| Direct cellular text/image/file frames | Implemented in native source; peer endpoint required |\n| Offline text store-and-forward | Not implemented as a complete SOCM service |
+| Direct cellular text/image/file frames | Implemented in native source; peer endpoint required |
+| Offline text store-and-forward | Not implemented as a complete SOCM service |
 | Offline group calls | Not implemented |
-| Encoded video frame transport | Frame type exists; camera/session integration not implemented |\n| Offline video calls | Not implemented |
+| Encoded video frame transport | Frame type exists; camera/session integration not implemented |
+| Offline video calls | Not implemented |
 | Live calls across continents with no network path | Physically impossible |
 
 ## Engineering sequence
