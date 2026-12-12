@@ -10,7 +10,7 @@ public final class SOCMOfflineTransport {
         public let sequence: UInt64
         public let from: String
         public let to: String
-        public let callID: UUID
+        public private(set) var callID: UUID?
         public let payload: Data
     }
 
@@ -204,23 +204,25 @@ public final class SOCMOfflineCallSession {
     private var audio: SynqEncryptedSNC?
     private var active = false
 
-    public init(transport: SOCMOfflineTransport, peerID: String, callID: UUID = UUID(),
+    public init(transport: SOCMOfflineTransport, peerID: String, callID: UUID? = nil,
                 sessionKey: Data, onIncomingCall: (() -> Void)? = nil,
                 onEnded: (() -> Void)? = nil, onError: ((Error) -> Void)? = nil) throws {
         guard sessionKey.count == 32 else { throw CallError.invalidKey }
         self.transport = transport; self.peerID = peerID; self.callID = callID; self.key = sessionKey
         self.onIncomingCall = onIncomingCall; self.onEnded = onEnded; self.onError = onError
         let audio = try SynqEncryptedSNC(onOpusPacket: { [weak self] packet, timestamp in
-            guard let self, self.active else { return }
+            guard let self, self.active, let callID = self.callID else { return }
             do {
                 var clear = Data(); self.appendTimestamp(timestamp, to: &clear); clear.append(packet)
-                let sealed = try SynqSGN.sealFrame(key: self.key, callID: self.callID.uuidString, plaintext: clear)
-                try self.transport.send(type: SOCMOfflineTransport.audio, to: self.peerID, callID: self.callID, payload: sealed)
+                let sealed = try SynqSGN.sealFrame(key: self.key, callID: callID.uuidString, plaintext: clear)
+                try self.transport.send(type: SOCMOfflineTransport.audio, to: self.peerID, callID: callID, payload: sealed)
             } catch { self.onError?(error) }
         }, onError: { [weak self] error in self?.onError?(error) })
         self.audio = audio
         transport.onFrame = { [weak self] frame in
-            guard let self, frame.from == self.peerID, frame.callID == self.callID else { return }
+            guard let self, frame.from == self.peerID else { return }
+            if frame.type == SOCMOfflineTransport.invite && self.callID == nil { self.callID = frame.callID }
+            guard frame.callID == self.callID else { return }
             do {
                 switch frame.type {
                 case SOCMOfflineTransport.invite: self.onIncomingCall?()
@@ -228,7 +230,7 @@ public final class SOCMOfflineCallSession {
                 case SOCMOfflineTransport.reject, SOCMOfflineTransport.end: self.finish()
                 case SOCMOfflineTransport.audio:
                     guard self.active else { return }
-                    let clear = try SynqSGN.openFrame(key: self.key, callID: self.callID.uuidString, frame: frame.payload)
+                    let clear = try SynqSGN.openFrame(key: self.key, callID: frame.callID.uuidString, frame: frame.payload)
                     guard clear.count > 8 else { throw CallError.invalidFrame }
                     let timestamp = Self.readTimestamp(clear)
                     try self.audio?.receiveOpus(Data(clear.dropFirst(8)), timestampUs: timestamp)
@@ -238,10 +240,11 @@ public final class SOCMOfflineCallSession {
         }
     }
 
-    public func call() throws { try transport.send(type: SOCMOfflineTransport.invite, to: peerID, callID: callID) }
-    public func accept() throws { try transport.send(type: SOCMOfflineTransport.accept, to: peerID, callID: callID); try startAudio() }
-    public func reject() { try? transport.send(type: SOCMOfflineTransport.reject, to: peerID, callID: callID); finish() }
-    public func end() { try? transport.send(type: SOCMOfflineTransport.end, to: peerID, callID: callID); finish() }
+    private func currentCallID() -> UUID { if let callID { return callID }; let value = UUID(); callID = value; return value }
+    public func call() throws { try transport.send(type: SOCMOfflineTransport.invite, to: peerID, callID: currentCallID()) }
+    public func accept() throws { try transport.send(type: SOCMOfflineTransport.accept, to: peerID, callID: currentCallID()); try startAudio() }
+    public func reject() { try? transport.send(type: SOCMOfflineTransport.reject, to: peerID, callID: currentCallID()); finish() }
+    public func end() { try? transport.send(type: SOCMOfflineTransport.end, to: peerID, callID: currentCallID()); finish() }
     private func startAudio() throws { guard !active else { return }; try audio?.start(); active = true }
     private func finish() {
         guard active else { key.resetBytes(in: 0..<key.count); onEnded?(); return }
