@@ -10,7 +10,7 @@ Synq is a cross-platform communications SDK exploring a serverless, peer-to-peer
 
 ## Supported regions
 
-The project's current launch policy allows countries in **Africa, Asia and Europe**. North America and Oceania are future regions. This is an eligibility policy, not proof that regional servers are deployed or that every country has live service coverage.
+The project's current launch policy allows countries in **Africa, Asia, Europe and North America**. Oceania remains a future region. This is an eligibility policy, not proof that regional servers are deployed or that every country has live service coverage.
 
 ## Repository packages
 
@@ -21,7 +21,7 @@ The project's current launch policy allows countries in **Africa, Asia and Europ
 | Android library | `packages/synq-android` | Android apps and Android game clients |
 | iOS library | `packages/synq-ios` | iPhone/iPad apps and iOS games |
 | Pulse v1 | `docs/PULSE-V1.md` | Shared binary packet codec |
-| SOCM | `docs/SOCM-OFFLINE-CALLING.md` | Native offline calling over local Wi-Fi/hotspot |
+| SOCM offline | `docs/SOCM-OFFLINE-CALLING.md` | Native nearby/offline calling over local Wi-Fi/hotspot |\n| SOCM cellular | `docs/SOCM-CELLULAR-DIRECT.md` | Direct encrypted Android/iOS cellular TCP path; reachable peer address required |
 | VoidMesh design | `docs/VOIDMESH-DESIGN.md` | Broader serverless peer-to-peer architecture |
 
 ## Build and test
@@ -64,11 +64,11 @@ Synq does not promise zero CPU or RAM. An idle SDK can avoid background work, bu
 
 ## Web SDK status
 
-The current Web SDK in this repository is the legacy relay-based implementation. It is not yet a serverless VoidMesh client. An initial `SynqPulseWebPeer` WebRTC data-channel adapter now exists. It uses host candidates only (`iceServers: []`) and manual offer/answer exchange, with no Synq signalling server. It is a prototype for directly reachable peers, commonly on the same LAN; it does not provide universal internet reachability, peer discovery or TURN/STUN traversal. See [Pulse v1](docs/PULSE-V1.md).
+The current Web SDK in this repository is the legacy relay-based implementation. It is not yet a serverless VoidMesh client. No browser-native SOCM cellular transport is implemented. Browsers do not expose arbitrary TCP sockets or a reliable way to force cellular routing. Synq intentionally does not use WebRTC; Web-to-native remote cellular calling remains unsupported until a non-WebRTC browser transport or native bridge is implemented and validated.
 
 ## iOS SDK status
 
-The iOS package includes the shared `SynqPulse` codec and a native SOCM prototype using Bonjour and direct TCP for offline Opus calls on the same local network. See [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md). It is not yet validated across physical devices or production-certified.
+The iOS package includes the shared `SynqPulse` codec, Bonjour-based local SOCM offline transport, and a separate direct cellular TCP transport with SGN-protected call signalling, Opus voice frames, and text/image/file messaging. Cellular peers must exchange a reachable host and port out of band; carrier NAT/firewalls can block direct connections. See [SOCM Cellular](docs/SOCM-CELLULAR-DIRECT.md). Builds and real-device interoperability are not yet verified.
 
 ## Use Synq in an Android app
 
@@ -80,7 +80,7 @@ dependencies {
 }
 ```
 
-The original Android source remains in `packages/synq-android`. See [Android SDK usage](packages/synq-android/README.md).
+The original Android source remains in `packages/synq-android`. It includes a separate direct cellular transport that requests an available cellular network and supports SGN-protected voice signalling, Opus voice frames, and text/image/file messages. Peers must exchange a reachable host and port out of band. See [SOCM Cellular](docs/SOCM-CELLULAR-DIRECT.md).
 
 **Serverless status:** the current Android binary is not yet a VoidMesh client. The proposed peer discovery, direct device transport, multilayer routing, reliable message delivery and cross-platform calling layers still need implementation. Do not expect a VoidMesh API in this AAR yet.
 
@@ -111,20 +111,20 @@ Bedrock add-ons and Script API packs run in a different JavaScript environment f
 
 ### Game voice chat
 
-For proximity or party voice, the Minecraft plugin/mod must manage player presence, party/proximity membership and consent, then connect a compatible native or web client to a Synq call session. The complete Android native call stack is not available yet, and Minecraft integration is not included as a ready-made plugin in this repository.
+For proximity or party voice, the Minecraft plugin/mod must manage player presence, party/proximity membership and consent, then connect a compatible native or web client to a Synq call session. The Paper adapter currently covers text delivery between online players on one server. It does not provide Minecraft voice chat or cross-server Synq networking.
 
 ## Architecture and security notes
 
 - The existing ONX code is a legacy relay-based prototype; it is not the proposed VoidMesh architecture.
 - VoidMesh is planned as direct peer-to-peer transport with independent discovery, connection, routing, reliability, encryption and media layers.
-- Browser, Android and iOS require different platform transport adapters; do not assume one implementation works identically on every platform.
-- End-to-end encryption, peer authentication, replay protection and safe key rotation are mandatory design requirements, not completed features of the proposal.
+- Android and iOS now have separate direct cellular adapters; the browser package does not have a non-WebRTC direct cellular transport. Do not claim platform parity.
+- Cellular frames use SGN AES-GCM with a host-supplied trusted pairwise key. Peer key establishment, replay protection, rotation and real-device security validation remain required.
 - Do not log device credentials, session keys, plaintext private messages or decrypted attachments.
 
 ## Reliability and protocol documentation
 
 - [Synq Pulse v1](docs/PULSE-V1.md) — shared wire format and TypeScript/Kotlin/Swift codecs.
-- [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md) — native Android/iOS offline voice-call prototype.
+- [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md) — native Android/iOS nearby offline voice-call prototype.\n- [SOCM Cellular](docs/SOCM-CELLULAR-DIRECT.md) — direct native cellular transport, messaging and current limitations.
 - [QoS 4.11](docs/QOS-4.11.md) — jitter buffering, loss recovery and adaptive media decisions.
 - [QoS 4.10](docs/QOS-4.10.md)
 - [SGN/2 protocol](docs/SGN2-PROTOCOL.md)
