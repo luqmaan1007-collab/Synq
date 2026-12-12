@@ -34,7 +34,7 @@ public final class SOCMOfflineTransport {
     private let headerBytes = 38
 
     public init(peerID: String) {
-        precondition(!peerID.isEmpty && peerID.utf8.count <= 64)
+        precondition(!peerID.isEmpty && peerID.utf8.count <= 40, "SOCM discovery IDs must be at most 40 UTF-8 bytes")
         self.peerID = peerID
     }
 
@@ -207,7 +207,7 @@ public final class SOCMOfflineCallSession {
     public init(transport: SOCMOfflineTransport, peerID: String, callID: UUID = UUID(),
                 sessionKey: Data, onIncomingCall: (() -> Void)? = nil,
                 onEnded: (() -> Void)? = nil, onError: ((Error) -> Void)? = nil) throws {
-        guard sessionKey.count == 32 else { throw SOCMError.invalidKey }
+        guard sessionKey.count == 32 else { throw CallError.invalidKey }
         self.transport = transport; self.peerID = peerID; self.callID = callID; self.key = sessionKey
         self.onIncomingCall = onIncomingCall; self.onEnded = onEnded; self.onError = onError
         let audio = try SynqEncryptedSNC(onOpusPacket: { [weak self] packet, timestamp in
@@ -229,7 +229,7 @@ public final class SOCMOfflineCallSession {
                 case SOCMOfflineTransport.audio:
                     guard self.active else { return }
                     let clear = try SynqSGN.openFrame(key: self.key, callID: self.callID.uuidString, frame: frame.payload)
-                    guard clear.count > 8 else { throw SOCMError.invalidFrame }
+                    guard clear.count > 8 else { throw CallError.invalidFrame }
                     let timestamp = Self.readTimestamp(clear)
                     try self.audio?.receiveOpus(Data(clear.dropFirst(8)), timestampUs: timestamp)
                 default: break
@@ -253,5 +253,5 @@ public final class SOCMOfflineCallSession {
     private static func readTimestamp(_ data: Data) -> UInt64 {
         data.prefix(8).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
     }
-    private enum SOCMError: Error { case invalidKey, invalidFrame }
+    private enum CallError: Error { case invalidKey, invalidFrame }
 }
