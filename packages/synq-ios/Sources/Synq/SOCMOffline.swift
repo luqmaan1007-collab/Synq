@@ -10,7 +10,7 @@ public final class SOCMOfflineTransport {
         public let sequence: UInt64
         public let from: String
         public let to: String
-        public private(set) var callID: UUID?
+        public let callID: UUID
         public let payload: Data
     }
 
