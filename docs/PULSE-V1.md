@@ -1,8 +1,8 @@
 # Synq Pulse v1
 
-**Status: implemented binary framing in TypeScript, Kotlin and Swift; WebRTC adapter is implemented for direct host-candidate peer links. Not yet a complete encrypted messaging product.**
+**Status: implemented binary framing in TypeScript, Kotlin and Swift. Pulse is a packet codec only; it has no WebRTC or browser transport adapter.**
 
-Pulse is a small, serverless-first peer data protocol. It does not configure or contact a Synq server, VPS, domain, STUN service or TURN service. Two peers exchange a short offer/answer string out of band, then use a direct WebRTC data channel in supported browsers. The SDP contains temporary network candidate information; it is not a Synq server address.
+Pulse provides a compact binary frame format that can be reused by native and web applications. Transport is deliberately separate; the current native offline calling transport is SOCM, documented in [SOCM Offline Calling](SOCM-OFFLINE-CALLING.md). No WebRTC transport is included.
 
 ## Wire format
 
@@ -22,12 +22,6 @@ All integers are unsigned big-endian. The fixed header is 18 bytes:
 | 18 | variable | Sender ID, recipient ID, payload |
 
 Decoders reject unknown versions/types, nonzero reserved bits, invalid UTF-8 IDs, oversized payloads, truncated frames and trailing bytes.
-
-## Web peer link
-
-`SynqPulseWebPeer` uses `RTCPeerConnection({ iceServers: [] })`. One peer calls `createOffer()`; the other calls `acceptOffer(offer)` and returns an answer; the first calls `acceptAnswer(answer)`. Exchange these strings through a QR code, nearby file transfer or another channel. No Synq-operated signaling or relay service is contacted.
-
-With no STUN/TURN service, browser connectivity is limited to network paths where host candidates can reach each other, commonly the same LAN. It will not connect every pair of devices across the public internet. Browsers also require WebRTC support and an appropriate secure execution context.
 
 ## Security boundary
 
