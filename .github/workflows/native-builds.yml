@@ -1,0 +1,65 @@
+name: Native library builds
+
+on:
+  push:
+    branches: [main, "build/**"]
+    paths:
+      - "packages/synq-android/**"
+      - "packages/synq-ios/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/native-builds.yml"
+  pull_request:
+    paths:
+      - "packages/synq-android/**"
+      - "packages/synq-ios/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/native-builds.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android AAR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build Android release library
+        run: gradle --no-daemon :synq-android:assembleRelease
+      - name: Upload Android AAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: synq-android-aar
+          path: packages/synq-android/build/outputs/aar/*.aar
+          if-no-files-found: error
+
+  ios:
+    name: iOS Swift package
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve Swift package
+        working-directory: packages/synq-ios
+        run: xcodebuild -resolvePackageDependencies -scheme Synq
+      - name: Build for iOS device
+        working-directory: packages/synq-ios
+        run: xcodebuild -scheme Synq -destination "generic/platform=iOS" -derivedDataPath "$RUNNER_TEMP/SynqDerivedData" BUILD_LIBRARY_FOR_DISTRIBUTION=YES build
+      - name: Upload iOS build products
+        uses: actions/upload-artifact@v4
+        with:
+          name: synq-ios-build
+          path: ${{ runner.temp }}/SynqDerivedData/Build/Products/Release-iphoneos/
+          if-no-files-found: error

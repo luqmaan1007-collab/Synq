@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// ONX/1 durable message transport shared by Synq web, Android and iOS clients.
 public final class ONXMessaging {
