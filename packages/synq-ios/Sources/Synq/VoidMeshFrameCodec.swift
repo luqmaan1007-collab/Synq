@@ -85,7 +85,7 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
     }
     public func sendHangup()throws {try send(type:.hangup,payload:try JSONSerialization.data(withJSONObject:["callId":callID.uuidString]))}
     public func sendEncryptedFrame(to:String,callID:String,encryptedFrame:Data) {
-        guard to==remotePeerID,callID.caseInsensitiveCompare(self.callID.uuidString)==.orderedSame else{return}
+        guard to==remotePeerID,callID.caseInsensitiveCompare(self.callID.uuidString) == .orderedSame else{return}
         try? send(type:.media,payload:encryptedFrame)
     }
     public func sendMediaFeedback(to:String,callID:UUID,stream:String,firstMissing:UInt32,count:Int,action:String) async throws {

@@ -5,9 +5,9 @@ import CoreImage
 
 /// Host-provided direct peer transport contract for an authenticated Synq call.
 public protocol SynqCallTransport: AnyObject {
-    var onEncryptedFrame: ((String, String, Data) -> Void)?
+    var onEncryptedFrame: ((String, String, Data) -> Void)? { get set }
     var onMediaFeedback: ((String, UInt32, String, Int) -> Void)? { get set }
-    var onSignal: ((String, Data) -> Void)? { get set } { get set }
+    var onSignal: ((String, Data) -> Void)? { get set }
     func start() throws
     func sendCallInvite(to: String, callID: UUID) async throws
     func sendEncryptedFrame(to: String, callID: String, encryptedFrame: Data)
