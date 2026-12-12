@@ -44,12 +44,18 @@ export class VoidMeshWebCryptoCipher implements VoidMeshCipher {
   constructor(private readonly key:CryptoKey){}
   async seal(plaintext:Uint8Array,context:string):Promise<Uint8Array>{
     const nonce=crypto.getRandomValues(new Uint8Array(12));
-    const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,additionalData:new TextEncoder().encode(context),tagLength:128},this.key,plaintext);
+    const iv=new Uint8Array(nonce).buffer as ArrayBuffer;
+    const aad=new TextEncoder().encode(context).buffer as ArrayBuffer;
+    const data=new Uint8Array(plaintext).buffer as ArrayBuffer;
+    const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad,tagLength:128},this.key,data);
     const out=new Uint8Array(12+sealed.byteLength);out.set(nonce);out.set(new Uint8Array(sealed),12);return out;
   }
   async open(ciphertext:Uint8Array,context:string):Promise<Uint8Array>{
     if(ciphertext.length<28)throw new Error('Truncated VoidMesh AES-GCM payload');
-    const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:ciphertext.subarray(0,12),additionalData:new TextEncoder().encode(context),tagLength:128},this.key,ciphertext.subarray(12));
+    const iv=new Uint8Array(ciphertext.subarray(0,12)).buffer as ArrayBuffer;
+    const aad=new TextEncoder().encode(context).buffer as ArrayBuffer;
+    const data=new Uint8Array(ciphertext.subarray(12)).buffer as ArrayBuffer;
+    const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:aad,tagLength:128},this.key,data);
     return new Uint8Array(clear);
   }
 }
