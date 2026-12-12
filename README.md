@@ -21,7 +21,7 @@ The project's current launch policy allows countries in **Africa, Asia, Europe a
 | Android library | `packages/synq-android` | Android apps and Android game clients |
 | iOS library | `packages/synq-ios` | iPhone/iPad apps and iOS games |
 | Pulse v1 | `docs/PULSE-V1.md` | Shared binary packet codec |
-| SOCM offline | `docs/SOCM-OFFLINE-CALLING.md` | Native nearby/offline calling over local Wi-Fi/hotspot |
+| SOCM offline | `docs/SOCM-OFFLINE-CALLING.md` and `docs/SOCM-OFFLINE-IMPLEMENTATION-STATUS.md` | Partial native nearby/offline voice plus encrypted small-message/media frame APIs |
 | SOCM cellular | `docs/SOCM-CELLULAR-DIRECT.md` | Direct encrypted Android/iOS cellular TCP path; reachable peer address required |
 | VoidMesh design | `docs/VOIDMESH-DESIGN.md` | Broader serverless peer-to-peer architecture |
 
@@ -81,7 +81,7 @@ dependencies {
 }
 ```
 
-The original Android source remains in `packages/synq-android`. It includes a separate direct cellular transport that requests an available cellular network and supports SGN-protected voice signalling, Opus voice frames, and text/image/file messages. Peers must exchange a reachable host and port out of band. See [SOCM Cellular](docs/SOCM-CELLULAR-DIRECT.md).
+The original Android source remains in `packages/synq-android`. It includes a separate direct cellular transport and a local SOCM transport with encrypted small text/image/file and encoded-video-frame APIs. The offline voice-call prototype is one-to-one; complete offline group calls, camera-to-H.264 video-call integration, large attachment chunking and Web offline transport are not implemented. Cellular peers must exchange a reachable host and port out of band; carrier NAT/firewalls can block direct connections. See [SOCM Cellular](docs/SOCM-CELLULAR-DIRECT.md) and [SOCM offline implementation status](docs/SOCM-OFFLINE-IMPLEMENTATION-STATUS.md).
 
 **Serverless status:** the current Android binary is not yet a VoidMesh client. The proposed peer discovery, direct device transport, multilayer routing, reliable message delivery and cross-platform calling layers still need implementation. Do not expect a VoidMesh API in this AAR yet.
 
@@ -126,6 +126,7 @@ For proximity or party voice, the Minecraft plugin/mod must manage player presen
 
 - [Synq Pulse v1](docs/PULSE-V1.md) — shared wire format and TypeScript/Kotlin/Swift codecs.
 - [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md) — native Android/iOS nearby offline voice-call prototype.
+- [SOCM Offline Implementation Status](docs/SOCM-OFFLINE-IMPLEMENTATION-STATUS.md) — exact implemented features and remaining work.
 - [SOCM Cellular](docs/SOCM-CELLULAR-DIRECT.md) — direct native cellular transport, messaging and current limitations.
 - [QoS 4.11](docs/QOS-4.11.md) — jitter buffering, loss recovery and adaptive media decisions.
 - [QoS 4.10](docs/QOS-4.10.md)
