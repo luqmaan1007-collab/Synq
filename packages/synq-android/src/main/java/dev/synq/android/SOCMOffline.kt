@@ -268,7 +268,7 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
         require(bytes.size >= HEADER && bytes.copyOfRange(0,4).contentEquals(byteArrayOf(83,79,67,77)))
         val b=ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN); b.position(4)
         require((b.get().toInt() and 255)==1) { "SOCM version mismatch" }
-        val type=b.get().toInt() and 255; require(type in TYPE_INVITE..TYPE_IMAGE)
+        val type=b.get().toInt() and 255; require(type in TYPE_INVITE..TYPE_PROXIMITY)
         require(b.short.toInt()==0)
         val seq=b.long; val fl=b.get().toInt() and 255; val tl=b.get().toInt() and 255; val pl=b.int
         val call=UUID(b.long,b.long)
