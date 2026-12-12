@@ -1,7 +1,7 @@
 {
   "name": "@luqmaan772/synq-web",
   "version": "4.11.0",
-  "description": "Synq browser SDK with ONX messaging and adaptive media QoS",
+  "description": "Synq browser media and adaptive QoS utilities for VoidMesh integrations",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",

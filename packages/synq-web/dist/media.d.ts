@@ -1,5 +1,5 @@
 /** Synq encrypted real-time media primitives.
- * Wire payloads are SGN-encrypted before ODC transport. WebCodecs support is feature-detected.
+ * Wire payloads are SGN-encrypted before peer media transport. WebCodecs support is feature-detected.
  */
 export type MediaSend = (encrypted: Uint8Array, metadata?: {
     stream: number;
@@ -79,7 +79,23 @@ export declare class SynqWebH264 {
     }): import("./qos.js").SynqQosDecision;
     stop(): void;
 }
-/** Complete browser A/V session over the shared ONX/ODC voice channel. */
+/** Transport-neutral media channel supplied by the host application's peer adapter. */
+export type SynqWebMediaVoiceFrame = {
+    from: string;
+    to: string;
+    callId: string;
+    sequence: number;
+    payload: Uint8Array;
+};
+export interface SynqWebMediaVoiceChannel {
+    onFrame?: (frame: SynqWebMediaVoiceFrame) => void;
+    sendFrame(to: string, callId: string, encryptedPayload: Uint8Array, metadata?: {
+        stream: number;
+        frameId: number;
+    }): Promise<void>;
+    retransmitMediaFrame(stream: number, frameId: number): Promise<boolean>;
+}
+/** Complete browser A/V media session over a host-provided peer channel. */
 export declare class SynqWebRealtimeMedia {
     private voice;
     private peerId;
@@ -87,7 +103,7 @@ export declare class SynqWebRealtimeMedia {
     readonly audio: SynqWebOpus;
     readonly video: SynqWebH264;
     private prior?;
-    constructor(voice: import('./onx.js').SynqWebODCVoice, localVideo: HTMLVideoElement, remoteVideo: HTMLCanvasElement, encrypt: MediaEncrypt, decrypt: MediaDecrypt, send: MediaSend, peerId: string, callId: string, onError?: (e: Error) => void, onFeedback?: (stream: 'audio' | 'video', firstMissing: number, count: number, action: 'nack' | 'pli') => void);
+    constructor(voice: SynqWebMediaVoiceChannel, localVideo: HTMLVideoElement, remoteVideo: HTMLCanvasElement, encrypt: MediaEncrypt, decrypt: MediaDecrypt, send: MediaSend, peerId: string, callId: string, onError?: (e: Error) => void, onFeedback?: (stream: 'audio' | 'video', firstMissing: number, count: number, action: 'nack' | 'pli') => void);
     start(): Promise<void>;
     updateNetworkQuality(sample: {
         rttMs: number;

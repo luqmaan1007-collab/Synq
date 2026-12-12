@@ -6,10 +6,20 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 
-/** Android end-to-end A/V call: ONX signalling, Opus/H.264, SGN per-fragment encryption and ODC relay. */
+/**
+ * Android A/V call media pipeline. The host supplies an already-connected,
+ * authenticated direct-call transport; this class does not create network endpoints.
+ */
+interface SynqCallTransport {
+    fun start(onEncryptedFrame: (from: String, callId: String, frame: ByteArray) -> Unit)
+    fun sendCallInvite(peerId: String, callId: String)
+    fun sendEncryptedFrame(peerId: String, callId: String, frame: ByteArray)
+    fun sendMediaFeedback(peerId: String, callId: String, stream: String, firstMissing: Long, count: Int, action: String)
+    fun close()
+}
+
 class SynqCallSession(
-    context: Context, baseUrl: String, host: String, port: Int = 8089,
-    private val deviceId: String, private val token: String, private val peerId: String,
+    private val context: Context, private val transport: SynqCallTransport, private val peerId: String,
     private val callId: String, sessionKey: ByteArray,
     private val videoEnabled: Boolean = false,
     private val remoteVideoSurface: Surface? = null,
@@ -17,24 +27,11 @@ class SynqCallSession(
     private val onError: (Throwable) -> Unit = {}
 ) {
     private val key = sessionKey.copyOf()
-    private val messaging = SynqOnxMessaging(baseUrl, deviceId, token)
-    private val voice = SynqOnxVoice(host, port, deviceId, token) { from, incomingCall, encrypted ->
-        if (from != peerId || !incomingCall.equals(callId, ignoreCase = true)) return@SynqOnxVoice
-        try {
-            val plain = SynqSGN.openFrame(key, callId, encrypted)
-            val part = SynqMediaFragments.parse(plain) ?: return@SynqOnxVoice
-            val unit = reassembler.add(part) ?: return@SynqOnxVoice
-            when (unit.stream) {
-                SynqMediaFragments.AUDIO -> audioJitter.offer(unit.frameId.toLong() and 0xffffffffL, unit.timestampUs / 1000L, unit)
-                SynqMediaFragments.VIDEO -> videoJitter.offer(unit.frameId.toLong() and 0xffffffffL, unit.timestampUs / 1000L, unit)
-            }
-        } catch (t: Throwable) { onError(t) }
-    }
     private val reassembler = SynqMediaReassembler()
     private val audioFrameIds = AtomicInteger(1)
     private val videoFrameIds = AtomicInteger(1)
-    private val audioJitter = SynqAdaptiveJitterBuffer<SynqMediaFragments.Unit>(true) { first, count -> Thread { runCatching { messaging.sendMediaFeedback(peerId, callId, "audio", first, count, "nack") } }.start() }
-    private val videoJitter = SynqAdaptiveJitterBuffer<SynqMediaFragments.Unit>(false) { first, count -> Thread { runCatching { messaging.sendMediaFeedback(peerId, callId, "video", first, count, "pli") } }.start() }
+    private val audioJitter = SynqAdaptiveJitterBuffer<SynqMediaFragments.Unit>(true) { first, count -> Thread { runCatching { transport.sendMediaFeedback(peerId, callId, "audio", first, count, "nack") } }.start() }
+    private val videoJitter = SynqAdaptiveJitterBuffer<SynqMediaFragments.Unit>(false) { first, count -> Thread { runCatching { transport.sendMediaFeedback(peerId, callId, "video", first, count, "pli") } }.start() }
     private val retransmitCache = LinkedHashMap<String, List<ByteArray>>()
     private var playout: ScheduledExecutorService? = null
     private val bitrate = SynqAdaptiveBitrate()
@@ -68,7 +65,7 @@ class SynqCallSession(
         val id = if (stream == SynqMediaFragments.AUDIO) audioFrameIds.getAndIncrement() else videoFrameIds.getAndIncrement()
         val sealedFrames = SynqMediaFragments.split(stream, id, timestampUs, keyFrame, bytes).map { fragment -> SynqSGN.sealFrame(key, callId, fragment) }
         synchronized(retransmitCache) { retransmitCache["$stream:$id"] = sealedFrames.map { it.copyOf() }; while (retransmitCache.size > 64) retransmitCache.remove(retransmitCache.keys.first()) }
-        sealedFrames.forEach { voice.sendFrame(peerId, callId, it) }
+        sealedFrames.forEach { transport.sendEncryptedFrame(peerId, callId, it) }
     }
 
     private fun createCamera(width: Int, height: Int, fps: Int) = SynqCameraCapture(context, width, height, fps) { i420, ts ->
@@ -77,9 +74,22 @@ class SynqCallSession(
 
     fun matchesFeedbackPeer(from: String, incomingCallId: String): Boolean = from == peerId && incomingCallId.equals(callId, ignoreCase = true)
 
+    private fun onEncryptedFrame(from: String, incomingCall: String, encrypted: ByteArray) {
+        if (from != peerId || !incomingCall.equals(callId, ignoreCase = true)) return
+        try {
+            val plain = SynqSGN.openFrame(key, callId, encrypted)
+            val part = SynqMediaFragments.parse(plain) ?: return
+            val unit = reassembler.add(part) ?: return
+            when (unit.stream) {
+                SynqMediaFragments.AUDIO -> audioJitter.offer(unit.frameId.toLong() and 0xffffffffL, unit.timestampUs / 1000L, unit)
+                SynqMediaFragments.VIDEO -> videoJitter.offer(unit.frameId.toLong() and 0xffffffffL, unit.timestampUs / 1000L, unit)
+            }
+        } catch (t: Throwable) { onError(t) }
+    }
+
     fun start() {
-        messaging.inviteCall(peerId, callId)
-        voice.start()
+        transport.start(::onEncryptedFrame)
+        transport.sendCallInvite(peerId, callId)
         try {
             audio.start()
             playout = Executors.newSingleThreadScheduledExecutor().also { scheduler -> scheduler.scheduleAtFixedRate({
@@ -89,14 +99,14 @@ class SynqCallSession(
         } catch (t: Throwable) { stop(); throw t }
     }
 
-    /** Called by the app's ONX poll handler for a validated media-feedback envelope. */
+    /** Called by the host transport after validating peer identity and active call state. */
     fun handleMediaFeedback(stream: String, frameId: Long, action: String, count: Int = 1) {
         if (stream !in setOf("audio", "video")) return
         if (action == "pli" && stream == "video") { videoCodec?.requestKeyFrame(); return }
         if (action != "nack" || count !in 1..64) return
         val code = if (stream == "audio") SynqMediaFragments.AUDIO else SynqMediaFragments.VIDEO
         val frames = (0 until count).flatMap { offset -> synchronized(retransmitCache) { retransmitCache["$code:${(frameId + offset).toInt()}"]?.map { it.copyOf() } ?: emptyList() } }
-        frames.forEach { voice.sendFrame(peerId, callId, it) }
+        frames.forEach { transport.sendEncryptedFrame(peerId, callId, it) }
     }
 
     /** Feed measured path statistics (loss 0..1, RTT/queue in ms) to adapt encoder rates. */
@@ -126,6 +136,6 @@ class SynqCallSession(
         playout?.shutdownNow(); playout = null; audioJitter.reset(); videoJitter.reset()
         camera?.stop(); camera = null; synchronized(retransmitCache) { retransmitCache.clear() }
         videoCodec?.close(); videoCodec = null
-        audio.stop(); voice.close(); key.fill(0)
+        audio.stop(); transport.close(); key.fill(0)
     }
 }

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Synq, MemoryStore, isRegionSupported } from '../packages/synq-core/dist/index.js';
+import { Synq, MemoryStore, isRegionSupported, distanceMeters, isWithinSOCMOfflineRange } from '../packages/synq-core/dist/index.js';
 
-test('launch region policy enables Europe, Asia and Africa only',()=>{
+test('launch region policy enables Europe, Asia, Africa and North America',()=>{
  assert.equal(isRegionSupported('europe'),true); assert.equal(isRegionSupported('asia'),true); assert.equal(isRegionSupported('africa'),true);
- assert.equal(isRegionSupported('north-america'),false); assert.equal(isRegionSupported('oceania'),false);
+ assert.equal(isRegionSupported('north-america'),true); assert.equal(isRegionSupported('oceania'),false);
  assert.equal(isRegionSupported('north-america',true),true);
 });
 test('message envelope is queued and routed to connected peer',async()=>{
@@ -29,7 +29,7 @@ test('country allowlist covers all launch-region countries and excludes future r
  assert.equal(isCountrySupported('SE'), true);
  assert.equal(isCountrySupported('JP'), true);
  assert.equal(isCountrySupported('SO'), true);
- assert.equal(isCountrySupported('US'), false);
+ assert.equal(isCountrySupported('US'), true);
  assert.equal(isCountrySupported('AU'), false);
  assert.equal(isCountrySupported('US', true), true);
 });
@@ -62,23 +62,11 @@ test('SGN/2 authenticates both device identities and confirms the same ephemeral
  await assert.rejects(()=>acceptSgnHandshake(ah,tampered));
 });
 
-test('encrypted image/file attachment round-trips through opaque ONX storage', async()=>{
- const {SynqWebONX,sendEncryptedAttachment,openEncryptedAttachment}=await import('../packages/synq-web/dist/onx.js');
- const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
- const original=new TextEncoder().encode('private-image-bytes'); let stored; let message;
- const oldFetch=globalThis.fetch;
- globalThis.fetch=async(url,init={})=>{
-   if(String(url).includes('/v1/attachments/')&&init.method==='PUT'){stored=new Uint8Array(init.body);return new Response(JSON.stringify({id:'ok'}),{status:201});}
-   if(String(url).endsWith('/v1/message')&&init.method==='POST'){message=JSON.parse(init.body);return new Response('{"accepted":true}',{status:202});}
-   if(String(url).includes('/v1/attachments/')&&(!init.method||init.method==='GET'))return new Response(stored,{status:200});
-   throw new Error('unexpected fetch '+url);
- };
- try {
-  const onx=new SynqWebONX('https://unit.test','sender','token');
-  const file={name:'picture.png',type:'image/png',size:original.length,arrayBuffer:async()=>original.buffer.slice(original.byteOffset,original.byteOffset+original.byteLength)};
-  const meta=await sendEncryptedAttachment(onx,'recipient',file,key,'123e4567-e89b-12d3-a456-426614174000');
-  assert.ok(stored);assert.notDeepEqual(stored,original);assert.equal(message.kind,'attachment');
-  const opened=await openEncryptedAttachment(onx,meta,key);
-  assert.equal(opened.name,'picture.png');assert.deepEqual(new Uint8Array(await opened.blob.arrayBuffer()),original);
- } finally {globalThis.fetch=oldFetch;}
+
+
+test('SOCM proximity uses great-circle distance and enforces the 15 km ceiling', async()=>{
+ const a={latitude:0,longitude:0}, near={latitude:0,longitude:0.1}, far={latitude:0,longitude:0.2};
+ assert.ok(distanceMeters(a,near)>11_000 && distanceMeters(a,near)<11_200);
+ assert.equal(isWithinSOCMOfflineRange(a,near),true);
+ assert.equal(isWithinSOCMOfflineRange(a,far),false);
 });

@@ -32,17 +32,3 @@ test('retransmit cache stores only bounded short-lived copies', () => {
   c.remember(2,Uint8Array.of(4),1000); c.remember(3,Uint8Array.of(5),1000);
   assert.equal(c.get(1,1050),undefined); assert.deepEqual([...c.get(3,1050)],[5]);
 });
-
-test('web ONX dispatches feedback only to the matching peer, device and active call', async () => {
-  const { SynqWebONX } = await import('../packages/synq-web/dist/onx.js');
-  const onx = new SynqWebONX('https://onx.invalid', 'device-b', 'test-token');
-  const received=[];
-  onx.registerMediaCall('call-1', 'device-a', async packet => { received.push(packet.id); return true; });
-  const valid={v:1,id:'feedback-1',from:'device-a',to:'device-b',kind:'media-feedback',createdAt:1,expiresAt:2,hops:0,maxHops:4,payload:{callId:'call-1',stream:'audio',firstMissing:'8',count:'2',action:'nack'}};
-  const wrongPeer={...valid,id:'feedback-2',from:'device-c'};
-  const wrongCall={...valid,id:'feedback-3',payload:{...valid.payload,callId:'call-2'}};
-  const result=await onx.dispatchMediaFeedback([valid,wrongPeer,wrongCall]);
-  assert.deepEqual(received,['feedback-1']);
-  assert.deepEqual(result.handled,['feedback-1']);
-  assert.deepEqual(result.remaining.map(x=>x.id),['feedback-2','feedback-3']);
-});
