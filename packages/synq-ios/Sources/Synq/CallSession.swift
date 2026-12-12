@@ -3,10 +3,19 @@ import AVFoundation
 import CoreVideo
 import CoreImage
 
-/// Native iOS A/V call session. Audio/video are encoded, fragmented, SGN-sealed and sent over ONX.
+/// Host-provided direct peer transport contract for an authenticated Synq call.
+public protocol SynqCallTransport: AnyObject {
+    var onEncryptedFrame: ((String, String, Data) -> Void)? { get set }
+    func start() throws
+    func sendCallInvite(to: String, callID: UUID) async throws
+    func sendEncryptedFrame(to: String, callID: String, encryptedFrame: Data)
+    func sendMediaFeedback(to: String, callID: UUID, stream: String, firstMissing: UInt32, count: Int, action: String) async throws
+    func stop()
+}
+
+/// Native iOS A/V call media pipeline. The host supplies the direct peer transport.
 public final class SynqCallSession {
-    private let messaging: ONXMessaging
-    private let voice: ONXVoice
+    private let transport: SynqCallTransport
     private let peerID: String
     private let callID: UUID
     private let key: Data
@@ -30,8 +39,7 @@ public final class SynqCallSession {
     private var activeVideoFPS = 24
     private let videoScaleContext = CIContext(options: [.useSoftwareRenderer: false])
 
-    public init(baseURL: URL, host: String, port: UInt16 = 8089, deviceID: String, token: String,
-                peerID: String, callID: UUID = UUID(), sessionKey: Data,
+    public init(transport: SynqCallTransport, peerID: String, callID: UUID = UUID(), sessionKey: Data,
                 videoEnabled: Bool = false, remoteVideoView: SynqRemoteVideoView? = nil,
                 onError: @escaping (Error) -> Void = { _ in }) throws {
         guard sessionKey.count == 32 else { throw CallError.invalidSessionKey }
@@ -43,14 +51,13 @@ public final class SynqCallSession {
         self.videoEnabled = videoEnabled; self.remoteVideoView = remoteVideoView
         self.audioJitter = SynqAdaptiveJitterBuffer(audio: true)
         self.videoJitter = SynqAdaptiveJitterBuffer(audio: false)
-        self.messaging = ONXMessaging(baseURL: baseURL, deviceID: deviceID, token: token)
-        let voice = ONXVoice(host: host, port: port, deviceID: deviceID, token: token); self.voice = voice
+        self.transport = transport
 
         self.audio = try SynqEncryptedSNC(onOpusPacket: { [weak self] packet, timestamp in
             self?.sendUnit(stream: .audio, bytes: packet, timestampUs: timestamp, keyFrame: false)
         }, onError: onError)
 
-        voice.onFrame = { [weak self] from, incomingCall, encrypted in
+        transport.onEncryptedFrame = { [weak self] from, incomingCall, encrypted in
             guard let self, from == peerID, incomingCall.caseInsensitiveCompare(callID.uuidString) == .orderedSame else { return }
             do {
                 let clear = try SynqSGN.openFrame(key: sessionKey, callID: callID.uuidString, frame: encrypted)
@@ -65,11 +72,11 @@ public final class SynqCallSession {
         if videoEnabled { try configureVideo(width: activeVideoWidth, height: activeVideoHeight, fps: activeVideoFPS, bitrate: 700_000, startCapture: false) }
         self.audioJitter.setOnLoss { [weak self] first, count in
             guard let self else { return }
-            Task { try? await self.messaging.sendMediaFeedback(to:self.peerID,callID:self.callID,stream:"audio",firstMissing:first,count:count,action:"nack") }
+            Task { try? await self.transport.sendMediaFeedback(to:self.peerID,callID:self.callID,stream:"audio",firstMissing:first,count:count,action:"nack") }
         }
         self.videoJitter.setOnLoss { [weak self] first, count in
             guard let self else { return }
-            Task { try? await self.messaging.sendMediaFeedback(to:self.peerID,callID:self.callID,stream:"video",firstMissing:first,count:count,action:"pli") }
+            Task { try? await self.transport.sendMediaFeedback(to:self.peerID,callID:self.callID,stream:"video",firstMissing:first,count:count,action:"pli") }
         }
     }
 
@@ -108,7 +115,7 @@ public final class SynqCallSession {
         let sealedFrames = SynqMediaFragments.split(stream: stream, frameID: id, timestampUs: timestampUs, keyFrame: keyFrame, data: bytes).compactMap { try? SynqSGN.sealFrame(key: key, callID: callID.uuidString, plaintext: $0) }
         let streamID = stream == .audio ? "1" : "2"; let cacheKey = "\(streamID):\(id)"
         frameLock.lock(); retransmitCache[cacheKey] = sealedFrames; if retransmitCache.count > 64, let first = retransmitCache.keys.first { retransmitCache.removeValue(forKey:first) }; frameLock.unlock()
-        sealedFrames.forEach { voice.sendFrame(to: peerID, callID: callID.uuidString, encryptedFrame: $0) }
+        sealedFrames.forEach { transport.sendEncryptedFrame(to: peerID, callID: callID.uuidString, encryptedFrame: $0) }
     }
 
     private func receiveVideo(_ unit: SynqMediaUnit) throws {
@@ -128,8 +135,8 @@ public final class SynqCallSession {
     }
 
     public func start() async throws {
-        _ = try await messaging.inviteCall(to: peerID, callID: callID)
-        voice.start()
+        try transport.start()
+        try await transport.sendCallInvite(to: peerID, callID: callID)
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInteractive))
         timer.schedule(deadline: .now(), repeating: .milliseconds(5))
         timer.setEventHandler { [weak self] in
@@ -142,13 +149,13 @@ public final class SynqCallSession {
         catch { stop(); throw error }
     }
 
-    /// Invoke for a validated ONX `media-feedback` envelope addressed to this call.
+    /// Invoke only after the host transport validates the peer and active call.
     public func handleMediaFeedback(stream: String, frameID: UInt32, action: String, count: Int = 1) {
         if action == "pli" && stream == "video" { forceNextKeyFrame = true; return }
         guard action == "nack", ["audio","video"].contains(stream), (1...64).contains(count) else { return }
         let prefix = stream == "audio" ? "1" : "2"
         frameLock.lock(); let cached = (0..<count).flatMap { retransmitCache["\(prefix):\(frameID &+ UInt32($0))"] ?? [] }; frameLock.unlock()
-        cached.forEach { voice.sendFrame(to: peerID, callID: callID.uuidString, encryptedFrame: $0) }
+        cached.forEach { transport.sendEncryptedFrame(to: peerID, callID: callID.uuidString, encryptedFrame: $0) }
     }
 
     public func updateNetworkQuality(lossRate: Double, rttMs: Double, sendQueueMs: Double) -> SynqQosDecision {
@@ -161,7 +168,7 @@ public final class SynqCallSession {
         if decision.requestKeyFrame { forceNextKeyFrame = true }
         return decision
     }
-    public func stop() { playoutTimer?.cancel(); playoutTimer = nil; audioJitter.reset(); videoJitter.reset(); camera?.stop(); camera = nil; videoCodec?.close(); videoCodec = nil; audio.stop(); voice.stop() }
+    public func stop() { playoutTimer?.cancel(); playoutTimer = nil; audioJitter.reset(); videoJitter.reset(); camera?.stop(); camera = nil; videoCodec?.close(); videoCodec = nil; audio.stop(); transport.stop() }
     private enum CallError: Error { case invalidSessionKey, remoteVideoViewRequired, voiceCodecUnavailable, videoCodecUnavailable }
 }
 private extension Data {

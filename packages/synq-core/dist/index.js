@@ -86,5 +86,5 @@ export function createDeviceId(random = crypto.getRandomValues(new Uint8Array(16
 export * from './identity.js';
 export * from './vault.js';
 export * from './sgn.js';
-export * from './onx.js';
 export * from './handshake.js';
+export * from './voidmesh.js';

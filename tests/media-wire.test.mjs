@@ -21,7 +21,7 @@ test('SNM1 rejects wrong magic, unsupported stream and invalid flags', () => {
   assert.throws(() => decodeSynqMediaFragmentHeader(wrongFlags));
 });
 
-test('SNM1 media fragmentation keeps encrypted ODC payloads within 1100 bytes', async () => {
+test('SNM1 media fragmentation keeps encrypted media fragments within 1100 bytes', async () => {
   const { splitSynqMediaUnit } = await import('../packages/synq-web/dist/media.js');
   const source = Uint8Array.from({ length: 2500 }, (_, i) => i & 255);
   const fragments = splitSynqMediaUnit(source, 1, 99, 123456, false);
