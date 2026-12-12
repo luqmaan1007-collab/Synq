@@ -29,7 +29,7 @@ This is a prototype and requires real-device interoperability, security, lifecyc
 - Store-and-forward message persistence, authenticated peer discovery, replay protection, and robust multi-hop routing.
 - A direct internet path that reliably traverses carrier-grade NATs and firewalls without an intermediary.
 
-The current native SOCM transport supports the local direct peer path and its existing frame types; it must not be described as a completed global calling system, universal group calling, or video calling.
+The native source now contains separate local-offline and direct-cellular paths. The cellular path supports voice call signalling/Opus and encrypted text/image/file frames when a reachable peer endpoint exists. It is not a completed global calling system, universal group calling, or full video calling implementation.
 
 ## The physical networking limit
 
@@ -45,13 +45,13 @@ A no-hosted-server global mode could be explored using direct custom transports 
 
 | Capability | Current status |
 |---|---|
-| Android to Android nearby offline voice prototype | Implemented in source; device testing required |
+| Android to Android nearby offline voice prototype | Implemented in source; device testing required |\n| Android direct cellular voice and messaging | Implemented in source; reachable peer endpoint and device testing required |\n| iOS direct cellular voice and messaging | Implemented in source; reachable peer endpoint and device testing required |
 | iOS to iOS nearby offline voice prototype | Implemented in source; device testing required |
 | Android to iOS nearby offline interoperability | Not yet verified |
 | Web to native offline calls | Not implemented |
-| Offline text store-and-forward | Not implemented as a complete SOCM service |
+| Direct cellular text/image/file frames | Implemented in native source; peer endpoint required |\n| Offline text store-and-forward | Not implemented as a complete SOCM service |
 | Offline group calls | Not implemented |
-| Offline video calls | Not implemented |
+| Encoded video frame transport | Frame type exists; camera/session integration not implemented |\n| Offline video calls | Not implemented |
 | Live calls across continents with no network path | Physically impossible |
 
 ## Engineering sequence
