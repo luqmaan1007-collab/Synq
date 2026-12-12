@@ -48,10 +48,11 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
     private let localPeerID: String
     private let remotePeerID: String
     private let callID: UUID
+    private var key: Data
     private var sequence: UInt32 = 1
     private var receivedSequences = Set<UInt32>()
     private let lock=NSLock()
-    public init(adapter:VoidMeshSOCMAdapter,localPeerID:String,remotePeerID:String,callID:UUID){self.adapter=adapter;self.localPeerID=localPeerID;self.remotePeerID=remotePeerID;self.callID=callID}
+    public init(adapter:VoidMeshSOCMAdapter,localPeerID:String,remotePeerID:String,callID:UUID,sessionKey:Data)throws{guard sessionKey.count==32 else{throw TransportError.invalidFeedback};self.adapter=adapter;self.localPeerID=localPeerID;self.remotePeerID=remotePeerID;self.callID=callID;self.key=sessionKey}
     public func start() throws {
         adapter.onBytes = { [weak self] bytes in
             guard let self else{return}
@@ -62,14 +63,15 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
                 case .media:
                     if frame.payload.starts(with:Self.qosMagic) {
                         let json=frame.payload.dropFirst(4)
-                        guard let value=try JSONSerialization.jsonObject(with:Data(json)) as? [String:Any],
+                        guard let clear=try SynqSGN.openFrame(key:self.key,callID:self.callID.uuidString,frame:Data(json)),
+                              let value=try JSONSerialization.jsonObject(with:clear) as? [String:Any],
                               value["callId"] as? String==self.callID.uuidString,
                               let stream=value["stream"] as? String,
                               let first=(value["firstMissing"] as? NSNumber)?.uint32Value,
                               let action=value["action"] as? String else{return}
                         self.onMediaFeedback?(stream,first,action,(value["count"] as? NSNumber)?.intValue ?? 1)
                     } else { self.onEncryptedFrame?(frame.sender,self.callID.uuidString,frame.payload) }
-                case .callOffer,.callAnswer,.hangup: self.onSignal?(frame.type.label,frame.payload)
+                case .callOffer,.callAnswer,.hangup: self.onSignal?(frame.type.label,try SynqSGN.openFrame(key:self.key,callID:self.callID.uuidString,frame:frame.payload))
                 default: break
                 }
             } catch { self.adapter.onError?(error) }
@@ -77,17 +79,18 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
     }
     public func sendCallInvite(to:String,callID:UUID) async throws {
         guard to==remotePeerID,callID==self.callID else{throw TransportError.peerMismatch}
-        let payload=try JSONSerialization.data(withJSONObject:["callId":callID.uuidString,"video":true])
-        try send(type:.callOffer,payload:payload)
+        let clear=try JSONSerialization.data(withJSONObject:["callId":callID.uuidString,"video":true])
+        try send(type:.callOffer,payload:SynqSGN.sealFrame(key:key,callID:callID.uuidString,plaintext:clear))
     }
     public func sendCallAnswer(to:String,callID:UUID,accepted:Bool,videoEnabled:Bool)throws {
         guard to==remotePeerID,callID==self.callID else{throw TransportError.peerMismatch}
-        let payload=try JSONSerialization.data(withJSONObject:["callId":callID.uuidString,"accepted":accepted,"video":videoEnabled])
-        try send(type:.callAnswer,payload:payload)
+        let clear=try JSONSerialization.data(withJSONObject:["callId":callID.uuidString,"accepted":accepted,"video":videoEnabled])
+        try send(type:.callAnswer,payload:SynqSGN.sealFrame(key:key,callID:callID.uuidString,plaintext:clear))
     }
     public func sendHangup(to:String,callID:UUID)throws {
         guard to==remotePeerID,callID==self.callID else{throw TransportError.peerMismatch}
-        try send(type:.hangup,payload:try JSONSerialization.data(withJSONObject:["callId":callID.uuidString]))
+        let clear=try JSONSerialization.data(withJSONObject:["callId":callID.uuidString])
+        try send(type:.hangup,payload:SynqSGN.sealFrame(key:key,callID:callID.uuidString,plaintext:clear))
     }
     public func sendEncryptedFrame(to:String,callID:String,encryptedFrame:Data) {
         guard to==remotePeerID,callID.caseInsensitiveCompare(self.callID.uuidString) == .orderedSame else{return}
@@ -95,10 +98,11 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
     }
     public func sendMediaFeedback(to:String,callID:UUID,stream:String,firstMissing:UInt32,count:Int,action:String) async throws {
         guard to==remotePeerID,callID==self.callID,["audio","video"].contains(stream),(1...64).contains(count),["nack","pli"].contains(action) else{throw TransportError.invalidFeedback}
-        var payload=Data(Self.qosMagic);payload.append(try JSONSerialization.data(withJSONObject:["callId":callID.uuidString,"stream":stream,"firstMissing":firstMissing,"count":count,"action":action]))
+        let clear=try JSONSerialization.data(withJSONObject:["callId":callID.uuidString,"stream":stream,"firstMissing":firstMissing,"count":count,"action":action])
+        var payload=Data(Self.qosMagic);payload.append(try SynqSGN.sealFrame(key:key,callID:callID.uuidString,plaintext:clear))
         try send(type:.media,payload:payload)
     }
-    public func stop(){adapter.close();onEncryptedFrame=nil;onMediaFeedback=nil;onSignal=nil}
+    public func stop(){adapter.close();onEncryptedFrame=nil;onMediaFeedback=nil;onSignal=nil;key.resetBytes(in:0..<key.count)}
     private func rememberSequence(_ value:UInt32)->Bool { lock.lock();defer{lock.unlock()};if receivedSequences.contains(value){return false};receivedSequences.insert(value);if receivedSequences.count>4096,let oldest=receivedSequences.first{receivedSequences.remove(oldest)};return true }
     private func send(type:VoidMeshFrameType,payload:Data)throws {
         lock.lock();let seq=sequence;sequence &+= 1;lock.unlock()
