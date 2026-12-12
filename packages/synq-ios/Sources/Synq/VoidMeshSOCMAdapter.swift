@@ -82,7 +82,7 @@ public final class VoidMeshSOCMAdapter {
     }
 
     public func close() {
-        transport.removeFrameListener(listenerID)
+        if let listenerID { transport.removeFrameListener(listenerID) }
         lock.lock(); assemblies.removeAll(); lock.unlock()
         onBytes = nil
     }
