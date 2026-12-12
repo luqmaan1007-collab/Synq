@@ -73,6 +73,8 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     init { require(peerId.isNotBlank() && peerId.toByteArray().size <= 40) { "SOCM discovery IDs must be at most 40 UTF-8 bytes" } }
 
     public fun start() {
+        check(localProximityPoint != null) { "Set a fresh, consented location before starting SOCM" }
+        check(proximityKeyProvider != null) { "Configure proximityKeyProvider before starting SOCM" }
         if (!running.compareAndSet(false, true)) return
         executor.execute {
             try {
