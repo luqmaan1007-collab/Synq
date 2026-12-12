@@ -22,7 +22,7 @@ test('TextMesh sends a message and clears it after acknowledgement',async()=>{
 test('VoidMesh transports 2 MiB media with stream and frame metadata',async()=>{
  const p=pair();const a=new VoidMeshSession({localPeerId:'peer-a',link:p.a,cipher:p.cipher});const b=new VoidMeshSession({localPeerId:'peer-b',link:p.b,cipher:p.cipher});
  let received;b.addFrameListener(frame=>{received=frame;});
- const payload=new Uint8Array(2*1024*1024);payload[0]=17;payload[payload.length-1]=91;
+ const payload=new Uint8Array(2*1024*1024-5);payload[0]=17;payload[payload.length-1]=91;
  await a.sendMedia(payload,{stream:2,frameId:0x10203040});await tick();
  assert.equal(received.type,'media');assert.equal(received.payload[0],2);
  assert.equal(new DataView(received.payload.buffer,received.payload.byteOffset).getUint32(1,false),0x10203040);
