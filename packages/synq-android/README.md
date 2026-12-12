@@ -20,30 +20,17 @@ dependencies {
 
 The original Synq Android source remains in this repository under `packages/synq-android/`. The AAR is the compiled library your app consumes. Minimum Android SDK: API 26 (Android 8.0).
 
-## Synq VoidMesh
+## SOCM — Synq Offline Calling Method
 
-VoidMesh is the proposed serverless, peer-to-peer architecture for Synq messaging, calling and multilayer transport. It is intended to remove the requirement for an app developer to configure a hosted ONX address, HTTPS endpoint, VPS or central Synq server.
+The Android source now includes a native SOCM prototype. It discovers nearby Synq devices using Android NSD and connects directly over TCP on the same local Wi-Fi network or phone hotspot. It does not use WebRTC, a hosted server, an IP address entered by the user, STUN or TURN.
 
-**VoidMesh is not implemented in the current AAR yet.** The current Android source contains legacy relay-oriented messaging components and media-related classes. It does not yet expose a complete VoidMesh peer discovery, direct transport, multilayer routing, reliable delivery or end-to-end calling API.
+Main APIs:
+- `SOCMOfflineTransport(context, peerId)` — advertise, discover and connect to nearby peers.
+- `SOCMOfflineCallSession(..., sessionKey)` — encrypted Opus voice-call lifecycle.
 
-The planned Android API shape is documented as a design target, not working code:
+Request `RECORD_AUDIO` at runtime before starting or accepting a call. Both phones need a shared local network; internet access can be off, but this version is not Bluetooth or Wi-Fi Direct and cannot connect phones on unrelated networks.
 
-```kotlin
-// FUTURE API — design example only; not available in the current AAR.
-val synq = SynqVoidMesh.create(
-    identity = SynqIdentity.loadOrCreate(),
-    profile = SynqProfile.PEER_TO_PEER
-)
-
-synq.messages.send(
-    recipient = peerId,
-    content = SynqContent.Text("Hello")
-)
-
-synq.calls.start(peerId)
-```
-
-The final API must be agreed and implemented before this example can compile.
+See [SOCM Offline Calling](../../docs/SOCM-OFFLINE-CALLING.md) for API usage, iOS configuration and protocol details. This is a prototype, not a production-certified calling service.
 
 ## Resource use
 
@@ -60,4 +47,4 @@ Synq should do no continuous work when the app is idle and no Synq session is ac
 - Matching Web, Android and iOS protocol implementations.
 - Real-device interoperability and security testing.
 
-See [VoidMesh architecture](../../docs/VOIDMESH-DESIGN.md) for the protocol proposal.
+See [SOCM Offline Calling](../../docs/SOCM-OFFLINE-CALLING.md) for the implemented native offline-calling prototype.
