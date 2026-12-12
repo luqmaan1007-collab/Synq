@@ -32,19 +32,21 @@ npm run build
 npm test
 ```
 
-### Android library (AAR)
+### Android binary integration
 
-Requirements: JDK 17, Android SDK Platform 35, Android Build Tools 35.0.0, and Gradle 8.9.
+Use the prebuilt Android AAR you distribute with your release. Put the file in your app module's `libs/` directory, then add:
 
-```bash
-gradle --no-daemon :synq-android:assembleRelease
+```kotlin
+dependencies {
+    implementation(files("libs/synq-android-release.aar"))
+}
 ```
 
-The AAR is written to:
+The repository's Android source module is also available at `packages/synq-android` for contributors who need to inspect or integrate the original source. See [Android usage and ONX setup](packages/synq-android/README.md) for complete Kotlin examples.
 
-```text
-packages/synq-android/build/outputs/aar/
-```
+### iOS binary integration
+
+Use the released `Synq.xcframework` binary for app integration. In Xcode, add the XCFramework to the app target's **Frameworks, Libraries, and Embedded Content** and select **Embed & Sign** when required for a dynamic framework. The source Swift package remains at `packages/synq-ios`.
 
 ### iOS Swift package
 
@@ -70,6 +72,36 @@ Synq.xcframework
 Download the **`synq-ios-xcframework`** artifact from the successful **Native library builds** workflow run. Add `Synq.xcframework` to your Xcode project and link it to your app target. The separate `Synq.o` object file and `.swiftmodule` metadata are build products, not the SDK distribution.
 
 GitHub Actions also builds the Android AAR independently. The iOS XCFramework and Android AAR are uploaded only when their respective jobs pass.
+
+## ONX server address and deployment
+
+An **ONX address is the public base URL of the ONX server you operate**. Synq does not generate a hosted address automatically. You deploy the ONX server, point a DNS name to it, enable HTTPS, and use that base URL in every client.
+
+Example: if your server's domain is `onx.example.com`, the client base URL is:
+
+```text
+https://onx.example.com
+```
+
+Do not add `/v1/message` to the base URL; the SDK adds API paths itself. The ONX process listens on HTTP `:8088` and ODC voice UDP `:8089` by default. Put HTTP behind a TLS reverse proxy on port 443, forward requests to the ONX HTTP listener, allow the UDP voice port through your firewall, and configure the WebSocket upgrade route if browser voice is used. Use a persistent disk for `SYNQ_STATE_FILE`.
+
+Example server environment:
+
+```sh
+SYNQ_HTTP_ADDR=':8088' \
+SYNQ_VOICE_ADDR=':8089' \
+SYNQ_ENROLLMENT_KEY='use-a-long-random-secret' \
+SYNQ_STATE_FILE='./data/onx-state.json' \
+go run ./server/onx
+```
+
+Create/enroll devices through a trusted backend, not directly from a public app. The backend sends `POST https://onx.example.com/v1/enroll` with JSON containing `id`, `publicKey` and `enrollmentKey`; it receives a `deviceId` and bearer `token`. Keep the enrollment key private and issue each app installation its own device token. Never commit tokens or enrollment secrets.
+
+The ONX URL is server infrastructure you control. The repository does not currently provide a hosted Synq ONX domain or managed relay service.
+
+## Resource usage
+
+Synq is an SDK, not a permanently running background service by itself. If your app does not create a client, poll, capture media or start a call, the SDK has no continuous media-processing loop to run. Messaging uses network requests and small JSON payloads; it does not require GPU acceleration. Actual RAM, CPU, battery and data use are **not zero or guaranteed fixed**: they depend on the host app, polling frequency, message/attachment sizes, encryption, active audio/video, codec settings and device. Audio/video calls and camera encoding can use noticeable CPU, memory and battery. Stop sessions and release capture/codec resources when finished. No benchmark currently supports a claim that Synq uses no RAM, CPU or GPU.
 
 ## Use Synq in a web app
 
