@@ -1,0 +1,224 @@
+package dev.synq.android
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import kotlin.concurrent.thread
+
+/** SOCM = Synq Offline Calling Method. Direct LAN transport; no WebRTC, server, STUN or TURN. */
+public class SOCMOfflineTransport(context: Context, public val peerId: String) {
+    public data class Frame(val type: Int, val sequence: Long, val from: String, val to: String, val callId: String, val payload: ByteArray)
+    public var onFrame: ((Frame) -> Unit)? = null
+    public var onPeerFound: ((String) -> Unit)? = null
+    public var onError: ((Throwable) -> Unit)? = null
+    private val app = context.applicationContext
+    private val nsd = app.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private val running = AtomicBoolean(false)
+    private val peers = ConcurrentHashMap<String, Socket>()
+    private val writers = ConcurrentHashMap<String, DataOutputStream>()
+    private val executor = Executors.newCachedThreadPool()
+    private var server: ServerSocket? = null
+    private var registration: NsdManager.RegistrationListener? = null
+    private var discovery: NsdManager.DiscoveryListener? = null
+    private val sequence = java.util.concurrent.atomic.AtomicLong(1)
+
+    init { require(peerId.isNotBlank() && peerId.toByteArray().size <= 64) }
+
+    public fun start() {
+        if (!running.compareAndSet(false, true)) return
+        executor.execute {
+            try {
+                val listener = ServerSocket(0); server = listener
+                val info = NsdServiceInfo().apply { serviceName = "socm-" + peerId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(40); serviceType = SERVICE_TYPE; port = listener.localPort }
+                val reg = object : NsdManager.RegistrationListener {
+                    override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {}
+                    override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) { onError?.invoke(IllegalStateException("SOCM advertise failed: $errorCode")) }
+                    override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {}
+                    override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) { onError?.invoke(IllegalStateException("SOCM unadvertise failed: $errorCode")) }
+                }
+                registration = reg; nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, reg)
+                while (running.get()) {
+                    val socket = listener.accept()
+                    socket.tcpNoDelay = true
+                    executor.execute { readLoop(socket, null) }
+                }
+            } catch (t: Throwable) { if (running.get()) onError?.invoke(t) }
+        }
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(serviceType: String) {}
+            override fun onServiceFound(service: NsdServiceInfo) {
+                if (!service.serviceName.startsWith("socm-") || service.serviceName == localServiceName()) return
+                try { nsd.resolveService(service, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) { onError?.invoke(IllegalStateException("SOCM resolve failed: $errorCode")) }
+                    override fun onServiceResolved(info: NsdServiceInfo) {
+                        val remote = info.serviceName.removePrefix("socm-")
+                        if (remote.isBlank() || remote == peerId) return
+                        onPeerFound?.invoke(remote)
+                        executor.execute {
+                            try {
+                                val socket = Socket(info.host, info.port); socket.tcpNoDelay = true
+                                attach(remote, socket)
+                            } catch (t: Throwable) { if (running.get()) onError?.invoke(t) }
+                        }
+                    }
+                }) } catch (t: Throwable) { onError?.invoke(t) }
+            }
+            override fun onServiceLost(service: NsdServiceInfo) {}
+            override fun onDiscoveryStopped(serviceType: String) {}
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { onError?.invoke(IllegalStateException("SOCM discovery failed: $errorCode")); runCatching { nsd.stopServiceDiscovery(this) } }
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) { onError?.invoke(IllegalStateException("SOCM discovery stop failed: $errorCode")) }
+        }
+        discovery = listener
+        nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+    }
+
+    private fun localServiceName() = "socm-" + peerId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(40)
+
+    private fun attach(remote: String?, socket: Socket) {
+        if (!running.get()) { socket.close(); return }
+        val key = remote ?: "incoming-" + UUID.randomUUID()
+        val previous = peers.putIfAbsent(key, socket)
+        if (previous != null) { socket.close(); return }
+        val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+        writers[key] = output
+        executor.execute { readLoop(socket, key) }
+    }
+
+    private fun readLoop(socket: Socket, knownPeer: String?) {
+        var key = knownPeer
+        try {
+            val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+            while (running.get() && !socket.isClosed) {
+                val length = input.readInt()
+                require(length in MIN_FRAME_BYTES..MAX_FRAME_BYTES) { "SOCM frame length out of range" }
+                val body = ByteArray(length); input.readFully(body)
+                val frame = decode(body)
+                if (frame.to != peerId) continue
+                if (key == null) { key = frame.from; attachIncomingSocket(frame.from, socket) }
+                if (frame.from == key) onFrame?.invoke(frame)
+            }
+        } catch (t: Throwable) { if (running.get() && t !is java.net.SocketException) onError?.invoke(t) }
+        finally { if (key != null) { peers.remove(key, socket); writers.remove(key) }; runCatching { socket.close() } }
+    }
+
+    private fun attachIncomingSocket(remote: String, socket: Socket) {
+        val existing = peers.putIfAbsent(remote, socket)
+        if (existing != null && existing !== socket) { runCatching { socket.close() }; return }
+        writers.putIfAbsent(remote, DataOutputStream(BufferedOutputStream(socket.getOutputStream())))
+        onPeerFound?.invoke(remote)
+    }
+
+    public fun send(type: Int, to: String, callId: String, payload: ByteArray = ByteArray(0)) {
+        require(type in TYPE_INVITE..TYPE_AUDIO && payload.size <= MAX_PAYLOAD)
+        val socket = peers[to] ?: throw IllegalStateException("SOCM peer is not connected on the local network")
+        val body = encode(Frame(type, sequence.getAndIncrement(), peerId, to, callId, payload))
+        synchronized(socket) {
+            val out = writers[to] ?: throw IllegalStateException("SOCM output is unavailable")
+            out.writeInt(body.size); out.write(body); out.flush()
+        }
+    }
+
+    public fun stop() {
+        if (!running.compareAndSet(true, false)) return
+        runCatching { discovery?.let { nsd.stopServiceDiscovery(it) } }
+        runCatching { registration?.let { nsd.unregisterService(it) } }
+        runCatching { server?.close() }; peers.values.forEach { runCatching { it.close() } }
+        peers.clear(); writers.clear(); executor.shutdownNow()
+    }
+
+    private fun encode(frame: Frame): ByteArray {
+        val from = frame.from.toByteArray(Charsets.UTF_8); val to = frame.to.toByteArray(Charsets.UTF_8)
+        val call = UUID.fromString(frame.callId)
+        require(from.size in 1..64 && to.size in 1..64 && frame.payload.size <= MAX_PAYLOAD)
+        val b = ByteBuffer.allocate(HEADER + from.size + to.size + 16 + frame.payload.size).order(ByteOrder.BIG_ENDIAN)
+        b.put(byteArrayOf(83,79,67,77)).put(1).put(frame.type.toByte()).putShort(0)
+            .putLong(frame.sequence).put(from.size.toByte()).put(to.size.toByte()).putInt(frame.payload.size)
+            .putLong(call.mostSignificantBits).putLong(call.leastSignificantBits).put(from).put(to).put(frame.payload)
+        return b.array()
+    }
+
+    private fun decode(bytes: ByteArray): Frame {
+        require(bytes.size >= HEADER && bytes.copyOfRange(0,4).contentEquals(byteArrayOf(83,79,67,77)))
+        val b=ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN); b.position(4)
+        require((b.get().toInt() and 255)==1) { "SOCM version mismatch" }
+        val type=b.get().toInt() and 255; require(type in TYPE_INVITE..TYPE_AUDIO)
+        require(b.short.toInt()==0)
+        val seq=b.long; val fl=b.get().toInt() and 255; val tl=b.get().toInt() and 255; val pl=b.int
+        val call=UUID(b.long,b.long)
+        require(fl in 1..64 && tl in 1..64 && pl in 0..MAX_PAYLOAD && bytes.size==HEADER+fl+tl+pl)
+        val f=ByteArray(fl); b.get(f); val t=ByteArray(tl); b.get(t); val p=ByteArray(pl); b.get(p)
+        return Frame(type,seq,String(f,Charsets.UTF_8),String(t,Charsets.UTF_8),call.toString(),p)
+    }
+
+    public companion object {
+        public const val TYPE_INVITE=1; public const val TYPE_ACCEPT=2; public const val TYPE_REJECT=3; public const val TYPE_END=4; public const val TYPE_AUDIO=5
+        private const val SERVICE_TYPE="_synq-socm._tcp."
+        private const val HEADER=46
+        private const val MIN_FRAME_BYTES=HEADER+2
+        private const val MAX_PAYLOAD=60*1024
+        private const val MAX_FRAME_BYTES=HEADER+128+MAX_PAYLOAD
+    }
+}
+
+/** Encrypted Opus voice call carried by SOCM's direct local-network transport. */
+public class SOCMOfflineCallSession(
+    context: Context,
+    private val transport: SOCMOfflineTransport,
+    private val peerId: String,
+    private val callId: String = UUID.randomUUID().toString(),
+    sessionKey: ByteArray,
+    private val onIncomingCall: () -> Unit = {},
+    private val onEnded: () -> Unit = {},
+    private val onError: (Throwable) -> Unit = {}
+) {
+    private val key = sessionKey.copyOf()
+    private lateinit var audio: SynqEncryptedSNC
+    private var active = false
+    init {
+        require(key.size == 32)
+        audio = SynqEncryptedSNC(context, { opus, timestamp ->
+            if (active) try {
+                val clear = ByteBuffer.allocate(8 + opus.size).order(ByteOrder.BIG_ENDIAN).putLong(timestamp).put(opus).array()
+                val sealed = SynqSGN.sealFrame(key, callId, clear)
+                transport.send(SOCMOfflineTransport.TYPE_AUDIO, peerId, callId, sealed)
+            } catch (t: Throwable) { onError(t) }
+        }, onError)
+        transport.onFrame = { frame ->
+            if (frame.from != peerId || frame.callId != callId) return@onFrame
+            try {
+                when(frame.type) {
+                    SOCMOfflineTransport.TYPE_INVITE -> onIncomingCall()
+                    SOCMOfflineTransport.TYPE_ACCEPT -> startAudio()
+                    SOCMOfflineTransport.TYPE_REJECT, SOCMOfflineTransport.TYPE_END -> finish()
+                    SOCMOfflineTransport.TYPE_AUDIO -> if (active) {
+                        val clear=SynqSGN.openFrame(key,callId,frame.payload)
+                        require(clear.size>8)
+                        val b=ByteBuffer.wrap(clear).order(ByteOrder.BIG_ENDIAN); val ts=b.long
+                        val opus=ByteArray(b.remaining()); b.get(opus); audio.receiveOpus(opus,ts)
+                    }
+                }
+            } catch (t: Throwable) { onError(t) }
+        }
+    }
+    public fun call() { transport.send(SOCMOfflineTransport.TYPE_INVITE,peerId,callId) }
+    public fun accept() { transport.send(SOCMOfflineTransport.TYPE_ACCEPT,peerId,callId); startAudio() }
+    public fun reject() { transport.send(SOCMOfflineTransport.TYPE_REJECT,peerId,callId); finish() }
+    public fun end() { runCatching { transport.send(SOCMOfflineTransport.TYPE_END,peerId,callId) }; finish() }
+    private fun startAudio() { if (active) return; audio.start(); active=true }
+    private fun finish() { if (!active) { key.fill(0); onEnded(); return }; active=false; audio.stop(); key.fill(0); onEnded() }
+}
