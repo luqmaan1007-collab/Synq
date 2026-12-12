@@ -54,7 +54,8 @@ public final class SOCMProximity: NSObject, CLLocationManagerDelegate {
     public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last,
               abs(location.timestamp.timeIntervalSinceNow) <= 60,
-              location.horizontalAccuracy >= 0 else { onLocation?(nil); return }
+              location.horizontalAccuracy >= 0,
+              location.horizontalAccuracy <= 1_000 else { onLocation?(nil); return }
         onLocation?(Point(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude))
     }
 
