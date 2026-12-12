@@ -80,9 +80,13 @@ jobs:
             BUILD_LIBRARY_FOR_DISTRIBUTION=YES
       - name: Create universal XCFramework
         run: |
+          DEVICE_FRAMEWORK="$(find "$RUNNER_TEMP/Synq-iOS.xcarchive/Products" -type d -name Synq.framework -print -quit)"
+          SIMULATOR_FRAMEWORK="$(find "$RUNNER_TEMP/Synq-iOS-Simulator.xcarchive/Products" -type d -name Synq.framework -print -quit)"
+          test -d "$DEVICE_FRAMEWORK"
+          test -d "$SIMULATOR_FRAMEWORK"
           xcodebuild -create-xcframework \
-            -framework "$RUNNER_TEMP/Synq-iOS.xcarchive/Products/Library/Frameworks/Synq.framework" \
-            -framework "$RUNNER_TEMP/Synq-iOS-Simulator.xcarchive/Products/Library/Frameworks/Synq.framework" \
+            -framework "$DEVICE_FRAMEWORK" \
+            -framework "$SIMULATOR_FRAMEWORK" \
             -output "$RUNNER_TEMP/Synq.xcframework"
       - name: Upload iOS XCFramework
         uses: actions/upload-artifact@v4
