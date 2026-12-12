@@ -27,6 +27,8 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     public var onFrame: ((Frame) -> Unit)? = null
     public var onPeerFound: ((String) -> Unit)? = null
     public var onError: ((Throwable) -> Unit)? = null
+    /** Must return the 32-byte shared contact key for this peer. */
+    public var proximityKeyProvider: ((String) -> ByteArray?)? = null
     private val app = context.applicationContext
     private val nsd = app.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val running = AtomicBoolean(false)
@@ -171,14 +173,20 @@ public class SOCMOfflineTransport(context: Context, public val peerId: String) {
     private fun sendProximityHello(to: String) {
         if (!proximityHelloSent.add(to)) return
         val point = localProximityPoint ?: run { onError?.invoke(SecurityException("Set a consented location before SOCM discovery")); return }
-        val payload = ByteBuffer.allocate(16).order(ByteOrder.BIG_ENDIAN).putDouble(point.latitude).putDouble(point.longitude).array()
-        runCatching { send(TYPE_PROXIMITY, to, UUID.randomUUID().toString(), payload) }.onFailure { onError?.invoke(it) }
+        val key = proximityKeyProvider?.invoke(to)?.takeIf { it.size == 32 }
+            ?: run { onError?.invoke(SecurityException("A 32-byte shared peer key is required for encrypted proximity exchange")); return }
+        val id = UUID.randomUUID().toString()
+        val clear = ByteBuffer.allocate(16).order(ByteOrder.BIG_ENDIAN).putDouble(point.latitude).putDouble(point.longitude).array()
+        val payload = SynqSGN.sealFrame(key, id, clear)
+        runCatching { send(TYPE_PROXIMITY, to, id, payload) }.onFailure { onError?.invoke(it) }
     }
 
     private fun acceptProximityFrame(frame: Frame, socket: Socket): Boolean {
-        if (frame.payload.size != 16) return false
         val local = localProximityPoint ?: return false
-        val b = ByteBuffer.wrap(frame.payload).order(ByteOrder.BIG_ENDIAN)
+        val key = proximityKeyProvider?.invoke(frame.from)?.takeIf { it.size == 32 } ?: return false
+        val clear = runCatching { SynqSGN.openFrame(key, frame.callId, frame.payload) }.getOrNull() ?: return false
+        if (clear.size != 16) return false
+        val b = ByteBuffer.wrap(clear).order(ByteOrder.BIG_ENDIAN)
         val remote = SOCMProximity.Point(b.double, b.double)
         if (!SOCMProximity(app).isWithinRange(local, remote)) {
             onError?.invoke(SecurityException("SOCM peer is outside the 15 km offline range"))
