@@ -21,7 +21,8 @@ The project's current launch policy allows countries in **Africa, Asia, Europe a
 | Android library | `packages/synq-android` | Android apps and Android game clients |
 | iOS library | `packages/synq-ios` | iPhone/iPad apps and iOS games |
 | Pulse v1 | `docs/PULSE-V1.md` | Shared binary packet codec |
-| SOCM offline | `docs/SOCM-OFFLINE-CALLING.md` | Native nearby/offline calling over local Wi-Fi/hotspot |\n| SOCM cellular | `docs/SOCM-CELLULAR-DIRECT.md` | Direct encrypted Android/iOS cellular TCP path; reachable peer address required |
+| SOCM offline | `docs/SOCM-OFFLINE-CALLING.md` | Native nearby/offline calling over local Wi-Fi/hotspot |
+| SOCM cellular | `docs/SOCM-CELLULAR-DIRECT.md` | Direct encrypted Android/iOS cellular TCP path; reachable peer address required |
 | VoidMesh design | `docs/VOIDMESH-DESIGN.md` | Broader serverless peer-to-peer architecture |
 
 ## Build and test
@@ -124,7 +125,8 @@ For proximity or party voice, the Minecraft plugin/mod must manage player presen
 ## Reliability and protocol documentation
 
 - [Synq Pulse v1](docs/PULSE-V1.md) — shared wire format and TypeScript/Kotlin/Swift codecs.
-- [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md) — native Android/iOS nearby offline voice-call prototype.\n- [SOCM Cellular](docs/SOCM-CELLULAR-DIRECT.md) — direct native cellular transport, messaging and current limitations.
+- [SOCM Offline Calling](docs/SOCM-OFFLINE-CALLING.md) — native Android/iOS nearby offline voice-call prototype.
+- [SOCM Cellular](docs/SOCM-CELLULAR-DIRECT.md) — direct native cellular transport, messaging and current limitations.
 - [QoS 4.11](docs/QOS-4.11.md) — jitter buffering, loss recovery and adaptive media decisions.
 - [QoS 4.10](docs/QOS-4.10.md)
 - [SGN/2 protocol](docs/SGN2-PROTOCOL.md)
