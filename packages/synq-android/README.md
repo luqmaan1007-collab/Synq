@@ -60,7 +60,7 @@ Enrollment uses `POST /v1/enroll` with `id`, `publicKey` and `enrollmentKey`. Do
 
 The Android messaging class is `SynqOnxMessaging`. Its network methods are synchronous, so call them on a background dispatcher/thread—not on Android's main/UI thread.
 
-Example using Kotlin coroutines:
+Example using a background thread:
 
 ```kotlin
 import android.os.Bundle
