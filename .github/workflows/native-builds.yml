@@ -51,19 +51,42 @@ jobs:
           if-no-files-found: error
 
   ios:
-    name: iOS Swift package
+    name: iOS XCFramework
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Resolve Swift package
         working-directory: packages/synq-ios
         run: xcodebuild -resolvePackageDependencies -scheme Synq
-      - name: Build for iOS device
+      - name: Archive iOS device framework
         working-directory: packages/synq-ios
-        run: xcodebuild -scheme Synq -configuration Release -destination "generic/platform=iOS" -derivedDataPath "$RUNNER_TEMP/SynqDerivedData" BUILD_LIBRARY_FOR_DISTRIBUTION=YES build
-      - name: Upload iOS build products
+        run: |
+          xcodebuild archive \
+            -scheme Synq \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Synq-iOS.xcarchive" \
+            SKIP_INSTALL=NO \
+            BUILD_LIBRARY_FOR_DISTRIBUTION=YES
+      - name: Archive iOS simulator framework
+        working-directory: packages/synq-ios
+        run: |
+          xcodebuild archive \
+            -scheme Synq \
+            -configuration Release \
+            -destination "generic/platform=iOS Simulator" \
+            -archivePath "$RUNNER_TEMP/Synq-iOS-Simulator.xcarchive" \
+            SKIP_INSTALL=NO \
+            BUILD_LIBRARY_FOR_DISTRIBUTION=YES
+      - name: Create universal XCFramework
+        run: |
+          xcodebuild -create-xcframework \
+            -framework "$RUNNER_TEMP/Synq-iOS.xcarchive/Products/Library/Frameworks/Synq.framework" \
+            -framework "$RUNNER_TEMP/Synq-iOS-Simulator.xcarchive/Products/Library/Frameworks/Synq.framework" \
+            -output "$RUNNER_TEMP/Synq.xcframework"
+      - name: Upload iOS XCFramework
         uses: actions/upload-artifact@v4
         with:
-          name: synq-ios-build
-          path: ${{ runner.temp }}/SynqDerivedData/Build/Products/Release-iphoneos/
+          name: synq-ios-xcframework
+          path: ${{ runner.temp }}/Synq.xcframework
           if-no-files-found: error
