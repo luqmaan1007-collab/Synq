@@ -121,6 +121,9 @@ public final class SOCMCellularTransport {
     public func sendFile(to: String, id: UUID = UUID(), file: Data) throws {
         try send(type: Self.file, to: to, id: id, payload: file)
     }
+    public func sendVideoFrame(to: String, id: UUID = UUID(), encodedFrame: Data) throws {
+        try send(type: Self.video, to: to, id: id, payload: encodedFrame)
+    }
 
     private func attach(_ connection: NWConnection, peer: String?) {
         if let peer, connections[peer] != nil { connection.cancel(); return }
