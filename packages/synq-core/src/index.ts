@@ -1,5 +1,6 @@
 export type Region = 'europe' | 'asia' | 'africa' | 'north-america' | 'oceania';
-export const REGION_POLICY = Object.freeze({ launch: ['europe','asia','africa'] as Region[], planned: ['north-america','oceania'] as Region[] });
+// Region eligibility controls account/address acceptance only. It does NOT imply offline reachability.
+export const REGION_POLICY = Object.freeze({ launch: ['europe','asia','africa','north-america'] as Region[], planned: ['oceania'] as Region[] });
 
 // ISO 3166-1 alpha-2 country codes. Transcontinental countries are intentionally
 // present in both relevant regions so regional policy never excludes their users.
