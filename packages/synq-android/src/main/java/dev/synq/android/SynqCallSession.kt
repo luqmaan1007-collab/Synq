@@ -13,6 +13,8 @@ import java.util.concurrent.ScheduledExecutorService
 interface SynqCallTransport {
     fun start(onEncryptedFrame: (from: String, callId: String, frame: ByteArray) -> Unit)
     fun sendCallInvite(peerId: String, callId: String)
+    fun sendCallAnswer(peerId: String, callId: String, accepted: Boolean, videoEnabled: Boolean) {}
+    fun sendHangup(peerId: String, callId: String) {}
     fun sendEncryptedFrame(peerId: String, callId: String, frame: ByteArray)
     fun sendMediaFeedback(peerId: String, callId: String, stream: String, firstMissing: Long, count: Int, action: String)
     fun setMediaFeedbackHandler(handler: ((String, Long, String, Int) -> Unit)?) {}
@@ -46,6 +48,8 @@ class SynqCallSession(
     private var activeVideoFps = 24
     private var maxVideoWidth = videoWidth
     private var maxVideoHeight = videoHeight
+    @Volatile private var transportStarted = false
+    @Volatile private var mediaStarted = false
 
     init {
         require(key.size == 32)
@@ -90,19 +94,31 @@ class SynqCallSession(
         } catch (t: Throwable) { onError(t) }
     }
 
-    fun start() {
+    fun listen() {
+        if (transportStarted) return
         transport.setMediaFeedbackHandler { stream, frameId, action, count -> handleMediaFeedback(stream, frameId, action, count) }
         transport.setCallSignalHandler { type, payload -> onCallSignal?.invoke(type, payload) }
         transport.start(::onEncryptedFrame)
-        transport.sendCallInvite(peerId, callId)
+        transportStarted = true
+    }
+
+    fun start(sendInvite: Boolean = true) {
+        listen()
+        if (sendInvite) transport.sendCallInvite(peerId, callId)
+        if (mediaStarted) return
         try {
             audio.start()
             playout = Executors.newSingleThreadScheduledExecutor().also { scheduler -> scheduler.scheduleAtFixedRate({
                 try { audioJitter.pop()?.let { audio.receiveOpus(it.bytes, it.timestampUs) }; videoJitter.pop()?.let { videoCodec?.decodeH264(it.bytes, it.timestampUs, it.keyFrame) } } catch (t: Throwable) { onError(t) }
             }, 0, 5, java.util.concurrent.TimeUnit.MILLISECONDS) }
             if (videoEnabled) { videoCodec?.start(); camera?.start() }
+            mediaStarted = true
         } catch (t: Throwable) { stop(); throw t }
     }
+
+    fun accept() { listen(); transport.sendCallAnswer(peerId, callId, true, videoEnabled); start(sendInvite = false) }
+    fun reject() { listen(); runCatching { transport.sendCallAnswer(peerId, callId, false, videoEnabled) }; stop() }
+    fun hangup() { runCatching { transport.sendHangup(peerId, callId) }; stop() }
 
     /** Called by the host transport after validating peer identity and active call state. */
     fun handleMediaFeedback(stream: String, frameId: Long, action: String, count: Int = 1) {
@@ -138,7 +154,7 @@ class SynqCallSession(
     }
 
     fun stop() {
-        playout?.shutdownNow(); playout = null; audioJitter.reset(); videoJitter.reset()
+        playout?.shutdownNow(); playout = null; mediaStarted = false; transportStarted = false; audioJitter.reset(); videoJitter.reset()
         camera?.stop(); camera = null; synchronized(retransmitCache) { retransmitCache.clear() }
         videoCodec?.close(); videoCodec = null
         audio.stop(); transport.close(); key.fill(0)

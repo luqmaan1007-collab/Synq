@@ -51,10 +51,14 @@ class VoidMeshSOCMCallTransport(
         val json = JSONObject().put("callId", callId).put("stream", stream).put("firstMissing", firstMissing).put("count", count).put("action", action).toString().toByteArray(StandardCharsets.UTF_8)
         send("media", QOS_MAGIC + json)
     }
-    fun sendCallAnswer(accepted: Boolean, video: Boolean = true) {
-        send("call-answer", JSONObject().put("callId", callId).put("accepted", accepted).put("video", video).toString().toByteArray(StandardCharsets.UTF_8))
+    override fun sendCallAnswer(peerId: String, callId: String, accepted: Boolean, videoEnabled: Boolean) {
+        require(peerId == remotePeerId && callId == this.callId)
+        send("call-answer", JSONObject().put("callId", callId).put("accepted", accepted).put("video", videoEnabled).toString().toByteArray(StandardCharsets.UTF_8))
     }
-    fun sendHangup() { send("hangup", JSONObject().put("callId", callId).toString().toByteArray(StandardCharsets.UTF_8)) }
+    override fun sendHangup(peerId: String, callId: String) {
+        require(peerId == remotePeerId && callId == this.callId)
+        send("hangup", JSONObject().put("callId", callId).toString().toByteArray(StandardCharsets.UTF_8))
+    }
     override fun close() { adapter.close(); encryptedFrameHandler = null; mediaFeedbackHandler = null; onSignal = null }
     private fun send(type: String, payload: ByteArray) {
         val frame = VoidMeshFrameCodec.encode(VoidMeshFrame(type, sequence.getAndIncrement() and 0xffffffffL, localPeerId, remotePeerId, payload))

@@ -79,11 +79,15 @@ public final class VoidMeshSOCMCallTransport: SynqCallTransport {
         let payload=try JSONSerialization.data(withJSONObject:["callId":callID.uuidString,"video":true])
         try send(type:.callOffer,payload:payload)
     }
-    public func sendCallAnswer(accepted:Bool,video:Bool=true)throws {
-        let payload=try JSONSerialization.data(withJSONObject:["callId":callID.uuidString,"accepted":accepted,"video":video])
+    public func sendCallAnswer(to:String,callID:UUID,accepted:Bool,videoEnabled:Bool)throws {
+        guard to==remotePeerID,callID==self.callID else{throw TransportError.peerMismatch}
+        let payload=try JSONSerialization.data(withJSONObject:["callId":callID.uuidString,"accepted":accepted,"video":videoEnabled])
         try send(type:.callAnswer,payload:payload)
     }
-    public func sendHangup()throws {try send(type:.hangup,payload:try JSONSerialization.data(withJSONObject:["callId":callID.uuidString]))}
+    public func sendHangup(to:String,callID:UUID)throws {
+        guard to==remotePeerID,callID==self.callID else{throw TransportError.peerMismatch}
+        try send(type:.hangup,payload:try JSONSerialization.data(withJSONObject:["callId":callID.uuidString]))
+    }
     public func sendEncryptedFrame(to:String,callID:String,encryptedFrame:Data) {
         guard to==remotePeerID,callID.caseInsensitiveCompare(self.callID.uuidString) == .orderedSame else{return}
         try? send(type:.media,payload:encryptedFrame)

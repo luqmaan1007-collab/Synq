@@ -10,6 +10,8 @@ public protocol SynqCallTransport: AnyObject {
     var onSignal: ((String, Data) -> Void)? { get set }
     func start() throws
     func sendCallInvite(to: String, callID: UUID) async throws
+    func sendCallAnswer(to: String, callID: UUID, accepted: Bool, videoEnabled: Bool) throws
+    func sendHangup(to: String, callID: UUID) throws
     func sendEncryptedFrame(to: String, callID: String, encryptedFrame: Data)
     func sendMediaFeedback(to: String, callID: UUID, stream: String, firstMissing: UInt32, count: Int, action: String) async throws
     func stop()
@@ -41,6 +43,8 @@ public final class SynqCallSession {
     private var activeVideoHeight = 480
     private var activeVideoFPS = 24
     private let videoScaleContext = CIContext(options: [.useSoftwareRenderer: false])
+    private var transportStarted = false
+    private var mediaStarted = false
 
     public init(transport: SynqCallTransport, peerID: String, callID: UUID = UUID(), sessionKey: Data,
                 videoEnabled: Bool = false, remoteVideoView: SynqRemoteVideoView? = nil,
@@ -137,11 +141,18 @@ public final class SynqCallSession {
         }
     }
 
-    public func start() async throws {
+    public func listen() throws {
+        if transportStarted { return }
         transport.onMediaFeedback = { [weak self] stream, first, action, count in self?.handleMediaFeedback(stream: stream, frameID: first, action: action, count: count) }
         transport.onSignal = { [weak self] type, payload in self?.onCallSignal?(type, payload) }
         try transport.start()
-        try await transport.sendCallInvite(to: peerID, callID: callID)
+        transportStarted = true
+    }
+
+    public func start(sendInvite: Bool = true) async throws {
+        try listen()
+        if sendInvite { try await transport.sendCallInvite(to: peerID, callID: callID) }
+        if mediaStarted { return }
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInteractive))
         timer.schedule(deadline: .now(), repeating: .milliseconds(5))
         timer.setEventHandler { [weak self] in
@@ -150,9 +161,21 @@ public final class SynqCallSession {
             if let unit = self.videoJitter.pop() { try? self.receiveVideo(unit) }
         }
         self.playoutTimer = timer; timer.resume()
-        do { try audio.start(); if videoEnabled { try camera?.start(width: activeVideoWidth, height: activeVideoHeight, fps: activeVideoFPS) } }
+        do { try audio.start(); if videoEnabled { try camera?.start(width: activeVideoWidth, height: activeVideoHeight, fps: activeVideoFPS) }; mediaStarted = true }
         catch { stop(); throw error }
     }
+
+    public func accept() async throws {
+        try listen()
+        try transport.sendCallAnswer(to: peerID, callID: callID, accepted: true, videoEnabled: videoEnabled)
+        try await start(sendInvite: false)
+    }
+    public func reject() {
+        try? listen()
+        try? transport.sendCallAnswer(to: peerID, callID: callID, accepted: false, videoEnabled: videoEnabled)
+        stop()
+    }
+    public func hangup() { try? transport.sendHangup(to: peerID, callID: callID); stop() }
 
     /// Invoke only after the host transport validates the peer and active call.
     public func handleMediaFeedback(stream: String, frameID: UInt32, action: String, count: Int = 1) {
@@ -173,7 +196,7 @@ public final class SynqCallSession {
         if decision.requestKeyFrame { forceNextKeyFrame = true }
         return decision
     }
-    public func stop() { playoutTimer?.cancel(); playoutTimer = nil; audioJitter.reset(); videoJitter.reset(); camera?.stop(); camera = nil; videoCodec?.close(); videoCodec = nil; audio.stop(); transport.stop() }
+    public func stop() { playoutTimer?.cancel(); playoutTimer = nil; mediaStarted = false; transportStarted = false; audioJitter.reset(); videoJitter.reset(); camera?.stop(); camera = nil; videoCodec?.close(); videoCodec = nil; audio.stop(); transport.stop() }
     private enum CallError: Error { case invalidSessionKey, remoteVideoViewRequired, voiceCodecUnavailable, videoCodecUnavailable }
 }
 private extension Data {
