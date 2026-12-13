@@ -50,7 +50,8 @@ export async function verifySynqAuthProof(
   try {
     validateChallenge(proof.challenge, expected.now ?? Date.now());
     if (proof.challenge.audience !== expected.audience) return false;
-    if (await deriveDeviceIdFromSigningKey(proof.signingPublicKey) !== proof.deviceId) return false;\n    const accountId = await getSynqAccountId(proof.signingPublicKey);
+    if (await deriveDeviceIdFromSigningKey(proof.signingPublicKey) !== proof.deviceId) return false;
+    const accountId = await getSynqAccountId(proof.signingPublicKey);
     if (accountId !== proof.accountId || (expected.accountId && expected.accountId !== accountId)) return false;
     const { signature, ...body } = proof;
     return await verifyBytes(proof.signingPublicKey, encoder.encode(canonicalJson(body)), fromBase64Url(signature));
