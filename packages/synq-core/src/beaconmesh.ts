@@ -1,4 +1,4 @@
-import { signBytes, verifyBytes, type SynqIdentity } from './identity.js';
+import { deriveDeviceIdFromSigningKey, signBytes, verifyBytes, type SynqIdentity } from './identity.js';
 
 export const BEACONMESH_VERSION = 1 as const;
 export const BEACONMESH_RECORD_TTL_MS = 5 * 60_000;
@@ -120,7 +120,7 @@ export async function verifyBeaconRecord(record: SignedBeaconRecord, trustedSign
     const { signature, ...body } = record;
     const valid = await verifyBytes(record.signingPublicKey, encoder.encode(canonicalJson(body)), fromBase64Url(signature));
     if (!valid) return { signatureValid: false, identityTrusted: false, reason: 'Invalid signature' };
-    const trusted = trustedSigningKey ? canonicalJson(trustedSigningKey) === canonicalJson(record.signingPublicKey) : false;
+    if (await deriveDeviceIdFromSigningKey(record.signingPublicKey) !== record.deviceId) return { signatureValid: false, identityTrusted: false, reason: 'Device identifier does not match signing key' };\n    const trusted = trustedSigningKey ? canonicalJson(trustedSigningKey) === canonicalJson(record.signingPublicKey) : false;
     return { signatureValid: true, identityTrusted: trusted, reason: trusted ? undefined : 'Identity key is not pinned as a trusted contact' };
   } catch {
     return { signatureValid: false, identityTrusted: false, reason: 'Malformed or unverifiable record' };
@@ -134,7 +134,7 @@ function validateEndpoint(endpoint: BeaconEndpoint): void {
   if (!Number.isInteger(endpoint.priority) || endpoint.priority < 0 || endpoint.priority > 255) throw new Error('Invalid endpoint priority');
 }
 function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
   const object = value as Record<string, unknown>;
   return '{' + Object.keys(object).sort().map(key => JSON.stringify(key) + ':' + canonicalJson(object[key])).join(',') + '}';
