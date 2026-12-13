@@ -53,3 +53,6 @@ export * from './voidmesh.js';
 
 export * from './textmesh.js';
 export * from './videomesh.js';
+
+export * from './identity-auth.js';
+export * from './beaconmesh.js';
