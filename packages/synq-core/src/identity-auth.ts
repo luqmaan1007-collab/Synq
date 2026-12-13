@@ -1,4 +1,4 @@
-import { signBytes, verifyBytes, type SynqIdentity } from './identity.js';
+import { deriveDeviceIdFromSigningKey, signBytes, verifyBytes, type SynqIdentity } from './identity.js';
 
 const encoder = new TextEncoder();
 const MAX_CHALLENGE_AGE_MS = 2 * 60_000;
@@ -50,7 +50,7 @@ export async function verifySynqAuthProof(
   try {
     validateChallenge(proof.challenge, expected.now ?? Date.now());
     if (proof.challenge.audience !== expected.audience) return false;
-    const accountId = await getSynqAccountId(proof.signingPublicKey);
+    if (await deriveDeviceIdFromSigningKey(proof.signingPublicKey) !== proof.deviceId) return false;\n    const accountId = await getSynqAccountId(proof.signingPublicKey);
     if (accountId !== proof.accountId || (expected.accountId && expected.accountId !== accountId)) return false;
     const { signature, ...body } = proof;
     return await verifyBytes(proof.signingPublicKey, encoder.encode(canonicalJson(body)), fromBase64Url(signature));
@@ -72,7 +72,7 @@ function validateChallenge(challenge: SynqAuthChallenge, now = Date.now()): void
       challenge.issuedAt > now + 30_000) throw new Error('Invalid or expired Synq sign-in challenge');
 }
 function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
   const object = value as Record<string, unknown>;
   return '{' + Object.keys(object).sort().map(key => JSON.stringify(key) + ':' + canonicalJson(object[key])).join(',') + '}';
