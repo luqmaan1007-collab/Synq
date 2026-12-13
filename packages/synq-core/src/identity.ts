@@ -11,8 +11,7 @@ function b64(bytes:Uint8Array){ let s=''; for(const b of bytes)s+=String.fromCha
 export async function createIdentity():Promise<SynqIdentity>{
  const signing=await crypto.subtle.generateKey({name:'Ed25519'},true,['sign','verify']) as CryptoKeyPair;
  const agreement=await crypto.subtle.generateKey({name:'X25519'},true,['deriveKey','deriveBits']) as CryptoKeyPair;
- const pub=await crypto.subtle.exportKey('raw',signing.publicKey);
- const deviceId='synq:'+b64(new Uint8Array(await crypto.subtle.digest('SHA-256',pub))).slice(0,32);
+ const deviceId=await deriveDeviceIdFromSigningKey(await crypto.subtle.exportKey('jwk',signing.publicKey));
  return {deviceId,signingPublicKey:await crypto.subtle.exportKey('jwk',signing.publicKey),signingPrivateKey:signing.privateKey,agreementPublicKey:await crypto.subtle.exportKey('jwk',agreement.publicKey),agreementPrivateKey:agreement.privateKey};
 }
 export async function signBytes(identity:SynqIdentity,data:Uint8Array){return new Uint8Array(await crypto.subtle.sign('Ed25519',identity.signingPrivateKey,toArrayBuffer(data)));}
@@ -43,4 +42,18 @@ export function exportAgreementPublicKey(identity: SynqIdentity): string {
 /** Derive the same SGN/1 AES-256 key from a native SDK's base64url X25519 public key. */
 export async function deriveSessionKeyFromRaw(identity: SynqIdentity, remotePublicKey: string, context='synq-sgn-v1'): Promise<CryptoKey> {
  const remoteJwk:JsonWebKey={kty:'OKP',crv:'X25519',x:remotePublicKey,ext:true}; return deriveSessionKey(identity,remoteJwk,context);
+}
+
+/** Recomputes the stable device identifier from an Ed25519 public identity key. */
+export async function deriveDeviceIdFromSigningKey(publicJwk: JsonWebKey): Promise<string> {
+ if (publicJwk.kty !== 'OKP' || publicJwk.crv !== 'Ed25519' || !publicJwk.x) throw new Error('Invalid Ed25519 signing public key');
+ const raw = fromB64Url(publicJwk.x);
+ if (raw.length !== 32) throw new Error('Invalid Ed25519 public key length');
+ const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', toArrayBuffer(raw)));
+ return 'synq:' + b64(digest).slice(0,32);
+}
+function fromB64Url(value: string): Uint8Array {
+ if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('Invalid base64url key');
+ const binary = atob(value.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4-value.length%4)%4));
+ return Uint8Array.from(binary, c => c.charCodeAt(0));
 }

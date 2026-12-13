@@ -1,6 +1,6 @@
 # Synq PulsePath — Secure Community Discovery and Direct Connectivity
 
-**Status: design specification only. This document does not claim that global discovery, NAT traversal, or Web-to-native connectivity has been implemented.**
+**Status: BeaconMesh signed-record protocol and multi-node client adapter are implemented on `feat/pulsepath-global-discovery`. A production global directory network, reference node service, native direct-path negotiation, and Web-to-native bridge are not yet implemented.**
 
 PulsePath is the proposed connection-establishment layer for Synq. It is intended to help peers discover one another through independently operated community discovery nodes, then establish a direct authenticated connection wherever the networks permit it. Discovery nodes are not Synq-owned infrastructure and must never carry call audio, video, or private message payloads.
 
@@ -140,3 +140,25 @@ SOCM local/offline proximity mode remains separate. It can discover peers over s
 9. Complete independent security review before production claims.
 
 A feature is complete only when it has implementation, automated tests, and documented platform/device test results. A design document or successful compilation is not proof of global connectivity.
+
+## 11. Implemented BeaconMesh v1 client
+
+The TypeScript core now exports `BeaconMesh`, signed reachability records, record verification, lookup-token derivation, and a sequence-store interface. The Web package exports `BeaconMeshHttpDirectory`, which fans publish and lookup requests across independently configured HTTPS directory nodes and requires a majority of configured nodes for publish success.
+
+Implemented behavior:
+
+- Each record is signed by the publishing Synq device identity using the existing Ed25519 identity key.
+- Records contain a stable account identifier, device identifier, public identity keys, monotonically increasing sequence, supported transport capabilities, candidate endpoint hints, creation time, and short expiry.
+- Clients verify the signature, record lifetime, endpoint bounds, and optional pinned contact key before presenting a result as trusted.
+- The HTTP adapter sends discovery metadata only. It does not send TextMesh messages, VideoMesh media, or call payloads to directory nodes.
+- Email lookup tokens are SHA-256 hashes of normalized email addresses. They hide the literal address from the request but are enumerable and must not be described as confidential. Prefer random invitation tokens or a reviewed private lookup construction for privacy-sensitive deployments.
+- The default sequence store is in-memory. Production clients must supply a persistent, rollback-resistant sequence store; otherwise a restart can reuse a sequence.
+- A valid self-signed record proves possession of its signing key, not ownership of an email address or a real-world identity. Contacts remain untrusted until their signing key is explicitly pinned or verified out of band.
+
+The HTTP adapter expects community nodes to implement `PUT /v1/beacon/records?token=...`, `GET /v1/beacon/records?token=...`, and optional `DELETE` with the device identifier. No public nodes or hosted directory are bundled in this repository. A deployment must operate or select reachable community nodes before global lookups can succeed.
+
+## 12. Implemented Synq Identity sign-in proof
+
+The core exports `createSynqAuthChallenge`, `createSynqAuthProof`, `verifySynqAuthProof`, and `getSynqAccountId`. A relying party issues a short-lived random challenge; the device signs the audience-bound challenge with its Synq Identity key. The relying party must atomically consume each nonce after successful verification to prevent replay.
+
+This is cryptographic identity sign-in, not email/password authentication. It does not verify control of an email inbox, deliver email, provide account recovery, or replace a relying party's nonce store. Email verification requires an actual email-delivery and verification mechanism.

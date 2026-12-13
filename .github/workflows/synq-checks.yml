@@ -2,7 +2,7 @@ name: Synq TypeScript checks
 
 on:
   push:
-    branches: [main, "build/**", "feat/socm-regional-identity-and-web-transport-contract"]
+    branches: [main, "build/**", "feat/**"]
     paths:
       - "packages/synq-core/**"
       - "packages/synq-web/**"
