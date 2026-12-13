@@ -120,7 +120,8 @@ export async function verifyBeaconRecord(record: SignedBeaconRecord, trustedSign
     const { signature, ...body } = record;
     const valid = await verifyBytes(record.signingPublicKey, encoder.encode(canonicalJson(body)), fromBase64Url(signature));
     if (!valid) return { signatureValid: false, identityTrusted: false, reason: 'Invalid signature' };
-    if (await deriveDeviceIdFromSigningKey(record.signingPublicKey) !== record.deviceId) return { signatureValid: false, identityTrusted: false, reason: 'Device identifier does not match signing key' };\n    const trusted = trustedSigningKey ? canonicalJson(trustedSigningKey) === canonicalJson(record.signingPublicKey) : false;
+    if (await deriveDeviceIdFromSigningKey(record.signingPublicKey) !== record.deviceId) return { signatureValid: false, identityTrusted: false, reason: 'Device identifier does not match signing key' };
+    const trusted = trustedSigningKey ? canonicalJson(trustedSigningKey) === canonicalJson(record.signingPublicKey) : false;
     return { signatureValid: true, identityTrusted: trusted, reason: trusted ? undefined : 'Identity key is not pinned as a trusted contact' };
   } catch {
     return { signatureValid: false, identityTrusted: false, reason: 'Malformed or unverifiable record' };
@@ -129,7 +130,8 @@ export async function verifyBeaconRecord(record: SignedBeaconRecord, trustedSign
 
 function validateEndpoint(endpoint: BeaconEndpoint): void {
   if (!endpoint || !['ipv6-tcp','ipv6-udp','udp-hole-punch','tcp-direct','socm','browser-websocket'].includes(endpoint.transport)) throw new Error('Unsupported BeaconMesh transport');
-  if (typeof endpoint.address !== 'string' || endpoint.address.length > 512 || /[\r\n]/.test(endpoint.address)) throw new Error('Invalid endpoint address');
+  if (typeof endpoint.address !== 'string' || endpoint.address.length > 512 || /[\r
+]/.test(endpoint.address)) throw new Error('Invalid endpoint address');
   if (!Number.isInteger(endpoint.port) || endpoint.port < 1 || endpoint.port > 65535) throw new Error('Invalid endpoint port');
   if (!Number.isInteger(endpoint.priority) || endpoint.priority < 0 || endpoint.priority > 255) throw new Error('Invalid endpoint priority');
 }
