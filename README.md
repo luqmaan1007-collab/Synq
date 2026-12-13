@@ -1,51 +1,119 @@
 # Synq
 
-Synq is a cross-platform communications SDK with a TypeScript core, browser SDK, native Android and iOS libraries, and a Minecraft Paper integration. The repository contains encrypted protocol primitives, direct-peer transport prototypes, media codecs and QoS components.
+**Synq** is a cross-platform communications SDK for building encrypted messaging and real-time audio/video experiences across JavaScript, Android and iOS. The repository contains the TypeScript core, browser adapters, native libraries and a Minecraft Paper integration.
 
-## Packages
+> **Release status:** The npm packages are published under the `@luqmaan772` scope. Install without a version pin to receive the latest version currently published to npm. The 4.11.2 release is the intended next release; do not assume it is available until the publish completes.
 
-| Package | Path | Purpose |
+## npm packages
+
+| Package | Install | Description |
 |---|---|---|
-| Core npm SDK | `packages/synq-core` | Identity, key vault, SGN encryption, VoidMesh, TextMesh and VideoMesh |
-| Browser SDK | `packages/synq-web` | Browser WebSocket adapter, WebCodecs Opus/H.264, media and QoS |
-| Android | `packages/synq-android` | Kotlin library, native media pipeline and SOCM/VoidMesh direct transport adapter |
-| iOS | `packages/synq-ios` | Swift library, native media pipeline and SOCM/VoidMesh direct transport adapter |
-| Paper plugin | `packages/synq-paper` | Minecraft Paper integration |
+| Core | `@luqmaan772/synq-core` | Shared TypeScript protocol, encryption interfaces, VoidMesh, TextMesh and VideoMesh |
+| Web | `@luqmaan772/synq-web` | Browser transport, WebCrypto, WebCodecs media and adaptive QoS |
 
-## Protocols
+Install the packages:
 
-### VoidMesh
+```bash
+npm install @luqmaan772/synq-core @luqmaan772/synq-web
+```
 
-VoidMesh v1 is the direct-peer binary protocol. It validates protocol version, frame type, sequence number, sender/recipient IDs and payload length. The maximum frame payload is 2 MiB. The session supports encrypted text, acknowledgements, explicit retry, call control and media frames over a host-provided direct byte link.
+Install only the core package if you are implementing your own platform adapter:
 
-VoidMesh does not create a hosted endpoint, relay, mailbox, rendezvous server or background polling service. The host must provide a reachable peer link and an authenticated encryption key.
+```bash
+npm install @luqmaan772/synq-core
+```
 
-### TextMesh
+The browser package declares the matching `@luqmaan772/synq-core` version as a dependency. Keep the two packages on compatible releases when pinning versions.
 
-TextMesh provides text messaging over VoidMesh. TypeScript uses the supplied AEAD cipher; Android and iOS provide native TextMeshSOCMSession implementations using SGN AES-GCM. Messages have IDs and acknowledgements, with bounded pending queues and explicit retry. Persistent offline storage is a host-app responsibility.
+## Platform packages
 
-### VideoMesh
+| Platform | Source | Main role |
+|---|---|---|
+| TypeScript core | `packages/synq-core` | Shared protocol and session logic |
+| Browser | `packages/synq-web` | WebSocket transport adapter, WebCrypto and WebCodecs |
+| Android | `packages/synq-android` | Kotlin APIs, native media pipeline and SOCM transport adapter |
+| iOS | `packages/synq-ios` | Swift APIs, native media pipeline and SOCM transport adapter |
+| Minecraft Paper | `packages/synq-paper` | Paper server integration |
 
-VideoMesh provides call offer/answer/hangup state and routes encrypted audio/video media frames over VoidMesh. The Web SDK includes a WebCodecs VideoMesh engine; Android and iOS provide native Opus/H.264 call sessions with listen, accept, reject and hangup methods. Native call signaling and QoS feedback are SGN-sealed; media fragments are SGN-sealed before VMSH transport.
+## Main features
 
-### Platform transports
+### VoidMesh — binary transport protocol
 
-- **Android/iOS:** `VoidMeshSOCMAdapter` carries complete VMSH frames over the existing SOCM direct TCP connection. It segments larger frames into bounded SOCM records. SOCM provides local-network discovery and its existing peer-approval policy.
-- **Browser:** `VoidMeshWebSocketLink` connects to a reachable peer WebSocket endpoint and passes binary VMSH frames. `VoidMeshWebCryptoCipher` supplies AES-GCM encryption using a key already authenticated by the application.
+- Versioned VMSH frames with validated frame types, sequence numbers, peer identifiers and payload lengths.
+- Maximum frame payload of 2 MiB.
+- Encrypted session send/receive, acknowledgements and bounded retry handling.
+- Text, call-control and media frame support over a host-provided byte transport.
+- Duplicate-acknowledgement handling and bounded media retransmission support.
 
-A browser cannot listen on arbitrary TCP/UDP ports. The browser WebSocket adapter therefore requires a compatible remote endpoint; it does not make a browser directly reachable or create a native WebSocket server.
+VoidMesh is a protocol and session layer. It does not itself provide a public relay, rendezvous service, hosted endpoint or global peer-discovery network.
 
-## Offline and reachability limits
+### TextMesh — messaging
 
-Offline communication requires a working local network path, such as both devices on the same Wi-Fi network or hotspot. Android/iOS SOCM discovery is local-network based and applies its configured proximity approval. A direct cellular connection additionally requires a known reachable host and port.
+- Text message envelopes carried over VoidMesh.
+- Message identifiers and acknowledgement handling.
+- Bounded pending-message queues and explicit retry.
+- TypeScript implementation plus native Android and iOS SOCM session adapters.
+- SGN AES-GCM protection in the native SOCM messaging path.
 
-NAT, carrier-grade NAT, firewalls, mobile sleep policies and browser restrictions can prevent direct connections. Synq does not bypass them. A device on an unrelated network cannot be reached while both devices are offline. There is no universal offline internet calling or guaranteed delivery to unreachable recipients.
+Durable message history, store-and-forward delivery and offline mailbox synchronization belong to the host application and are not provided automatically by the transport.
+
+### VideoMesh — audio/video calls
+
+- Call offer, answer, reject and hang-up control flow.
+- Audio/video media frame routing over VoidMesh.
+- Browser media engine using WebCodecs where supported by the browser.
+- Native Android and iOS call-session APIs and platform codec integration.
+- Encrypted control and media framing, with QoS feedback components.
+
+Codec availability and browser support vary by device and runtime. Applications still need to build their own call UI, permission handling and lifecycle management.
+
+### Transport adapters
+
+- **Android and iOS:** `VoidMeshSOCMAdapter` carries VMSH frames over the existing SOCM direct TCP connection. Larger frames are segmented into bounded SOCM records and reassembled by the adapter.
+- **Web:** `VoidMeshWebSocketLink` sends and receives binary VMSH frames through a reachable compatible WebSocket endpoint.
+- **Web encryption:** `VoidMeshWebCryptoCipher` uses WebCrypto AES-GCM with a key that the application has already authenticated.
+
+Browsers cannot open arbitrary native TCP/UDP listening sockets. The WebSocket adapter therefore needs a compatible endpoint; it does not create a WebSocket server or make a browser directly reachable.
+
+## Quick start
+
+Install the packages:
+
+```bash
+npm install @luqmaan772/synq-core @luqmaan772/synq-web
+```
+
+Import the APIs from the package entry points:
+
+```ts
+import * as SynqCore from "@luqmaan772/synq-core";
+import * as SynqWeb from "@luqmaan772/synq-web";
+
+// Explore the exported types and constructors from your editor's
+// TypeScript autocomplete or the package declaration files.
+console.log(Object.keys(SynqCore), Object.keys(SynqWeb));
+```
+
+The core deliberately accepts host-provided transport and cryptographic dependencies where platform-specific setup is required. Create and authenticate peer identities and encryption keys in your application before establishing a session. See the source packages and documentation in this repository for platform-specific setup.
+
+## Offline operation and network limits
+
+Synq can communicate without internet access when devices have a working direct network path, for example on the same Wi-Fi network or hotspot, and the selected platform transport is available.
+
+This does **not** mean that arbitrary devices on different offline networks can call one another. Direct connections may be blocked by NAT, carrier-grade NAT, firewalls, mobile operating-system background restrictions or browser networking limits. A reachable peer endpoint and compatible transport are required. Synq does not currently provide universal NAT traversal, global discovery, a relay network or guaranteed delivery to unreachable devices.
 
 ## Security model
 
-VoidMesh requires a host-provided `VoidMeshCipher`. The browser SDK includes AES-256-GCM using an already-authenticated `CryptoKey`. Key agreement, contact identity verification, secure key rotation and durable message storage must be implemented by the host application. Local discovery and SOCM peer approval are not substitutes for cryptographic identity verification.
+- VoidMesh sessions use a host-provided `VoidMeshCipher`.
+- The browser package includes an AES-GCM WebCrypto adapter.
+- Native SOCM messaging and call-control paths use SGN AES-GCM.
+- Applications remain responsible for secure identity enrollment, peer authentication, key agreement, key rotation, secure key storage and authorization.
 
-## Build and test
+Encryption primitives do not by themselves establish who a peer is. Verify peer identity and authenticate key material before trusting a connection. Have the complete application and protocol reviewed before handling sensitive communications.
+
+## Build and test from source
+
+Requirements: Node.js and npm. Native builds additionally require the relevant Android or Apple toolchains.
 
 ```bash
 npm ci
@@ -53,8 +121,24 @@ npm run build
 npm test
 ```
 
-Android and iOS build workflows are under `.github/workflows/native-builds.yml`. Validate real-device microphone/camera permissions, codec availability, local-network discovery, reconnection and battery use before production release.
+The native build workflows are in `.github/workflows/`. Check the workflow files for the exact toolchain and build targets.
 
-## Current implementation status
+## Implementation status and limitations
 
-VoidMesh framing and session logic, TextMesh messaging, VideoMesh call control, the browser WebSocket adapter and native SOCM byte adapters are present in this branch. Full Android↔iOS↔Web end-to-end interoperability, platform-specific WebSocket server support, call UI, offline mailbox persistence, background incoming calls, full replay-window conformance and an independent security review remain outstanding. Do not treat this branch as production-certified.
+The repository includes VoidMesh framing/session logic, TextMesh messaging, VideoMesh call-control/media components, browser WebSocket/WebCrypto adapters and native SOCM transport adapters.
+
+The following should not be assumed to be complete or guaranteed by the SDK:
+
+- Universal Android, iOS and Web interoperability across every device and network.
+- Global peer discovery, NAT traversal or a relay service.
+- Delivery to peers that are offline or unreachable.
+- Persistent offline message queues or mailbox synchronization.
+- Guaranteed background incoming calls on mobile.
+- A complete end-user messaging/calling interface.
+- Independent security certification or production-readiness approval.
+
+Test interoperability on the actual devices, operating-system versions, codecs and network paths your application intends to support before release.
+
+## Contributing
+
+Issues and pull requests are welcome. Include the platform, runtime version, transport type, reproducible steps and relevant test output when reporting a problem.
