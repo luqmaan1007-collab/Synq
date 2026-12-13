@@ -45,7 +45,7 @@ The browser package declares the matching `@luqmaan772/synq-core` version as a d
 - Text, call-control and media frame support over a host-provided byte transport.
 - Duplicate-acknowledgement handling and bounded media retransmission support.
 
-VoidMesh is a protocol and session layer. It does not itself provide a public relay, rendezvous service, hosted endpoint or global peer-discovery network.
+VoidMesh is a protocol and session layer. It does not itself provide a public relay or hosted media endpoint. BeaconMesh now provides signed discovery records and a multi-node directory client; a reachable community-node network and direct-path negotiation are still required for global calls.
 
 ### TextMesh — messaging
 
@@ -104,7 +104,7 @@ This does **not** mean that arbitrary devices on different offline networks can 
 
 ## Security model
 
-- VoidMesh sessions use a host-provided `VoidMeshCipher`.
+- Synq Identity provides Ed25519 signing and X25519 key agreement primitives. Challenge-based Synq sign-in proofs and signed BeaconMesh discovery records are available in the core.\n- BeaconMesh directory lookups disclose request metadata to the selected node operators; email-derived hashes are enumerable.\n- VoidMesh sessions use a host-provided `VoidMeshCipher`.
 - The browser package includes an AES-GCM WebCrypto adapter.
 - Native SOCM messaging and call-control paths use SGN AES-GCM.
 - Applications remain responsible for secure identity enrollment, peer authentication, key agreement, key rotation, secure key storage and authorization.
@@ -142,3 +142,33 @@ Test interoperability on the actual devices, operating-system versions, codecs a
 ## Contributing
 
 Issues and pull requests are welcome. Include the platform, runtime version, transport type, reproducible steps and relevant test output when reporting a problem.
+
+## BeaconMesh and Synq Identity sign-in
+
+`@luqmaan772/synq-core` exports challenge-based identity sign-in and BeaconMesh v1:
+
+- `createSynqAuthChallenge` creates a short-lived audience-bound nonce.
+- `createSynqAuthProof` signs that challenge with the local Synq Identity.
+- `verifySynqAuthProof` verifies the signature, account binding, audience and expiry. The relying party must atomically consume each nonce to prevent replay.
+- `BeaconMesh` publishes signed, expiring device reachability records and verifies returned records against pinned contact keys.
+- `BeaconMeshHttpDirectory` in `@luqmaan772/synq-web` queries multiple HTTPS community nodes and requires a majority for publish success.
+
+Example:
+
+```ts
+import { createIdentity, BeaconMesh, MemoryBeaconSequenceStore } from "@luqmaan772/synq-core";
+import { BeaconMeshHttpDirectory } from "@luqmaan772/synq-web";
+
+const identity = await createIdentity();
+const directory = new BeaconMeshHttpDirectory([
+  "https://community-beacon.example"
+]);
+const discovery = new BeaconMesh(identity, directory, new MemoryBeaconSequenceStore());
+const token = await BeaconMesh.emailLookupToken("contact@example.com");
+await discovery.publish([token], [], ["ipv6-tcp", "socm"]);
+const matches = await discovery.lookup(token);
+```
+
+Replace the example host with independently operated BeaconMesh nodes that implement the documented HTTP routes. No public discovery nodes are bundled. Email-derived lookup hashes are enumerable and are not private identifiers. A signed record does not prove email ownership; verify and pin contact identity keys before trusting them.
+
+The sign-in proof is identity-key authentication, not email/password sign-in. Email inbox verification and account recovery require separate mechanisms.
