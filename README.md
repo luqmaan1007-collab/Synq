@@ -2,7 +2,7 @@
 
 **Synq** is a cross-platform communications SDK for building encrypted messaging and real-time audio/video experiences across JavaScript, Android and iOS. The repository contains the TypeScript core, browser adapters, native libraries and a Minecraft Paper integration.
 
-> **Release status:** The npm packages are published under the `@luqmaan772` scope. Install without a version pin to receive the latest version currently published to npm. The 4.11.2 release is the intended next release; do not assume it is available until the publish completes.
+> **Release status:** Both npm packages are published at version `4.11.2`: `@luqmaan772/synq-core@4.11.2` and `@luqmaan772/synq-web@4.11.2`.
 
 ## npm packages
 
